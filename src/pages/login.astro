@@ -42,4 +42,33 @@ import Navbar from "../components/Navbar.astro";
       </div>
     </glass-element>
   </main>
+
+  <script>
+    import { login } from "../services/auth";
+
+    const form = document.getElementById("login-form") as HTMLFormElement;
+
+    form?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+
+      const correo = (document.getElementById("login-email") as HTMLInputElement).value;
+      const password = (document.getElementById("login-password") as HTMLInputElement).value;
+
+      try {
+        const data = await login({ correo, password });
+
+        localStorage.setItem("jwt", data.jwt);
+        localStorage.setItem("user", JSON.stringify({
+          id: data.idUsuario,
+          nombre: data.nombre,
+          correo: data.correo,
+          rol: data.rol,
+        }));
+
+        window.location.href = "/";
+      } catch (err) {
+        alert(err instanceof Error ? err.message : "Login failed");
+      }
+    });
+  </script>
 </Layout>

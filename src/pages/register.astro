@@ -62,4 +62,31 @@ import Navbar from "../components/Navbar.astro";
       </div>
     </glass-element>
   </main>
+
+  <script>
+    import { register } from "../services/auth";
+
+    const ROLE_MAP: Record<string, number> = { client: 1, provider: 2 };
+
+    const form = document.getElementById("register-form") as HTMLFormElement;
+
+    form?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+
+      const nombre = (document.getElementById("register-name") as HTMLInputElement).value;
+      const correo = (document.getElementById("register-email") as HTMLInputElement).value;
+      const password = (document.getElementById("register-password") as HTMLInputElement).value;
+      const roleKey = (document.getElementById("register-role") as HTMLSelectElement).value;
+      const idRol = ROLE_MAP[roleKey];
+
+      try {
+        await register({ nombre, correo, password, idRol });
+
+        alert("Account created successfully! Please sign in.");
+        window.location.href = "/login";
+      } catch (err) {
+        alert(err instanceof Error ? err.message : "Registration failed");
+      }
+    });
+  </script>
 </Layout>
