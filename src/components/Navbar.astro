@@ -1,0 +1,54 @@
+---
+import Layout from "../layouts/Layout.astro";
+---
+
+<!-- El nav ahora solo sirve para centrar y fijar arriba -->
+<nav class="fixed top-1 inset-x-0 flex justify-center z-50 w-full">
+  
+  <glass-element
+    auto-size="true"
+    radius="10"
+    depth="15"
+    blur="4"
+    background-color="rgba(255,255,255,0.05)"
+    style="display: block;"
+  >
+    <!-- EL SECRETO: w-[96vw] le da un tamaño absoluto basado en la pantalla, rompiendo el colapso -->
+    <div class="w-[95vw] max-w-7xl flex items-center justify-between px-6 py-4 box-border">
+      
+      <!-- Título a la Izquierda -->
+      <a href="/" class="text-xl font-bold text-white whitespace-nowrap tracking-wide">
+        Service Platform
+      </a>
+
+      <!-- Botones a la Derecha -->
+      <ul class="flex gap-4 items-center">
+        <li>
+          <a
+            href="/"
+            class="text-white/80 hover:text-white px-4 py-2 rounded-full transition-all hover:bg-white/20"
+          >
+            Catalog
+          </a>
+        </li>
+        <li>
+          <a
+            href="/dashboard/clientes"
+            class="text-white/80 hover:text-white px-4 py-2 rounded-full transition-all hover:bg-white/20"
+          >
+            Clients
+          </a>
+        </li>
+        <li>
+          <a
+            href="/login"
+            class="bg-white text-black font-medium px-5 py-2 rounded-full transition-all hover:bg-white/90 shadow-lg shadow-white/10"
+          >
+            Login
+          </a>
+        </li>
+      </ul>
+
+    </div>
+  </glass-element>
+</nav>
