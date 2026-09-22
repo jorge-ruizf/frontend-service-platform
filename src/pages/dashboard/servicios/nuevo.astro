@@ -1,0 +1,188 @@
+---
+import Layout from "../../../layouts/Layout.astro";
+import Navbar from "../../../components/Navbar.astro";
+---
+
+<Layout title="Create Service">
+  <Navbar />
+  <main class="pt-28 px-6 pb-16 max-w-3xl mx-auto">
+
+    <div id="auth-guard" class="hidden">
+      <div class="text-center py-20">
+        <p class="text-white/50 text-lg mb-4">You must be signed in as a Provider to access this page.</p>
+        <a href="/login" class="px-6 py-2 bg-white text-black font-medium rounded-full transition-all hover:bg-white/90">
+          Sign In
+        </a>
+      </div>
+    </div>
+
+    <div id="form-content" class="hidden">
+
+      <a href="/" class="inline-flex items-center text-white/50 hover:text-white mb-6 transition-colors">
+        <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+        </svg>
+        Back to Catalog
+      </a>
+
+      <div class="mb-8">
+        <h1 class="text-3xl font-bold mb-2">Create New Service</h1>
+        <p class="text-white/50">Fill in the details to list your service on the platform.</p>
+      </div>
+
+      <glass-element auto-size="true" radius="16" depth="30" blur="5" background-color="rgba(255,255,255,0.05)">
+        <div class="p-8">
+          <form id="create-service-form">
+
+            <div class="mb-4">
+              <label for="svc-name" class="block text-sm text-white/60 mb-1">Service Name</label>
+              <input
+                type="text"
+                id="svc-name"
+                required
+                placeholder="e.g. Residential Plumbing"
+                class="w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:border-white/30"
+              />
+            </div>
+
+            <div class="mb-4">
+              <label for="svc-description" class="block text-sm text-white/60 mb-1">Description</label>
+              <textarea
+                id="svc-description"
+                required
+                rows="3"
+                placeholder="Describe the service you offer..."
+                class="w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:border-white/30 resize-none"
+              ></textarea>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+              <div>
+                <label for="svc-category" class="block text-sm text-white/60 mb-1">Category</label>
+                <input
+                  type="text"
+                  id="svc-category"
+                  required
+                  placeholder="e.g. Hogar, Tecnologia"
+                  class="w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:border-white/30"
+                />
+              </div>
+              <div>
+                <label for="svc-duration" class="block text-sm text-white/60 mb-1">Duration (minutes)</label>
+                <input
+                  type="number"
+                  id="svc-duration"
+                  required
+                  min="1"
+                  placeholder="60"
+                  class="w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:border-white/30"
+                />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+              <div>
+                <label for="svc-price" class="block text-sm text-white/60 mb-1">Price (COP)</label>
+                <input
+                  type="number"
+                  id="svc-price"
+                  required
+                  min="0"
+                  step="1000"
+                  placeholder="50000"
+                  class="w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:border-white/30"
+                />
+              </div>
+              <div>
+                <label for="svc-resources" class="block text-sm text-white/60 mb-1">Resource ID</label>
+                <input
+                  type="number"
+                  id="svc-resources"
+                  required
+                  min="1"
+                  placeholder="1"
+                  class="w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:border-white/30"
+                />
+              </div>
+            </div>
+
+            <div id="form-error" class="hidden mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm"></div>
+
+            <div id="form-success" class="hidden mb-4 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm"></div>
+
+            <button
+              type="submit"
+              id="submit-btn"
+              class="w-full bg-white text-black font-medium py-3 rounded-full transition-all hover:bg-white/90 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Create Service
+            </button>
+
+          </form>
+        </div>
+      </glass-element>
+
+    </div>
+  </main>
+
+  <script>
+    import { createService } from "../../../services/services";
+
+    const authGuard = document.getElementById("auth-guard")!;
+    const formContent = document.getElementById("form-content")!;
+    const form = document.getElementById("create-service-form") as HTMLFormElement;
+    const errorDiv = document.getElementById("form-error")!;
+    const successDiv = document.getElementById("form-success")!;
+    const submitBtn = document.getElementById("submit-btn") as HTMLButtonElement;
+
+    const token = localStorage.getItem("jwt");
+    const userRaw = localStorage.getItem("user");
+    const user = userRaw ? JSON.parse(userRaw) : null;
+
+    const isProvider = user && (
+      user.rol === "Proveedor de Servicios" ||
+      user.rol === "PROVEEDOR"
+    );
+
+    if (!token || !isProvider) {
+      authGuard.classList.remove("hidden");
+    } else {
+      formContent.classList.remove("hidden");
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        errorDiv.classList.add("hidden");
+        successDiv.classList.add("hidden");
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Creating...";
+
+        const data = {
+          nombre: (document.getElementById("svc-name") as HTMLInputElement).value,
+          descripcion: (document.getElementById("svc-description") as HTMLTextAreaElement).value,
+          categoria: (document.getElementById("svc-category") as HTMLInputElement).value,
+          duracion: Number((document.getElementById("svc-duration") as HTMLInputElement).value),
+          precio: Number((document.getElementById("svc-price") as HTMLInputElement).value),
+          idRecursos: Number((document.getElementById("svc-resources") as HTMLInputElement).value),
+        };
+
+        try {
+          await createService(data, token!);
+
+          successDiv.textContent = "Service created successfully! Redirecting...";
+          successDiv.classList.remove("hidden");
+          form.reset();
+
+          setTimeout(() => {
+            window.location.href = "/";
+          }, 2000);
+        } catch (err) {
+          errorDiv.textContent = err instanceof Error ? err.message : "Failed to create service";
+          errorDiv.classList.remove("hidden");
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Create Service";
+        }
+      });
+    }
+  </script>
+</Layout>

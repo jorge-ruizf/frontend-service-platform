@@ -1,0 +1,169 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import Navbar from "../../components/Navbar.astro";
+---
+
+<Layout title="Provider Agenda">
+  <Navbar />
+  <main class="pt-28 px-6 pb-16 max-w-7xl mx-auto">
+
+    <div id="auth-guard" class="hidden">
+      <div class="text-center py-20">
+        <p class="text-white/50 text-lg mb-4">You must be signed in as a Provider to access this page.</p>
+        <a href="/login" class="px-6 py-2 bg-white text-black font-medium rounded-full transition-all hover:bg-white/90">
+          Sign In
+        </a>
+      </div>
+    </div>
+
+    <div id="dashboard-content" class="hidden">
+
+      <div class="mb-10">
+        <h1 class="text-3xl font-bold mb-2">My Agenda</h1>
+        <p class="text-white/50">View all reservations for your services.</p>
+      </div>
+
+      <!-- Loading -->
+      <div id="loading" class="text-center py-20 text-white/50">
+        Loading reservations...
+      </div>
+
+      <!-- Empty State -->
+      <div id="empty-state" class="hidden text-center py-20">
+        <p class="text-white/40 text-lg">No reservations found.</p>
+      </div>
+
+      <!-- Reservations Table -->
+      <div id="table-wrapper" class="hidden overflow-x-auto">
+        <table class="w-full text-left">
+          <thead>
+            <tr class="border-b border-white/10">
+              <th class="py-3 px-4 text-sm font-medium text-white/50">Service</th>
+              <th class="py-3 px-4 text-sm font-medium text-white/50">Client</th>
+              <th class="py-3 px-4 text-sm font-medium text-white/50">Email</th>
+              <th class="py-3 px-4 text-sm font-medium text-white/50">Time</th>
+              <th class="py-3 px-4 text-sm font-medium text-white/50">Status</th>
+            </tr>
+          </thead>
+          <tbody id="reservations-table-body"></tbody>
+        </table>
+      </div>
+
+      <!-- Pagination -->
+      <div id="pagination" class="hidden flex justify-center items-center gap-4 mt-8">
+        <button
+          id="prev-page"
+          class="px-4 py-2 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+        >
+          Previous
+        </button>
+        <span id="page-info" class="text-white/50 text-sm"></span>
+        <button
+          id="next-page"
+          class="px-4 py-2 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+        >
+          Next
+        </button>
+      </div>
+
+    </div>
+  </main>
+
+  <script>
+    import { getProviderReservations } from "../../services/reservations";
+
+    const authGuard = document.getElementById("auth-guard")!;
+    const content = document.getElementById("dashboard-content")!;
+    const loading = document.getElementById("loading")!;
+    const emptyState = document.getElementById("empty-state")!;
+    const tableWrapper = document.getElementById("table-wrapper")!;
+    const tbody = document.getElementById("reservations-table-body")!;
+    const pagination = document.getElementById("pagination")!;
+    const prevBtn = document.getElementById("prev-page") as HTMLButtonElement;
+    const nextBtn = document.getElementById("next-page") as HTMLButtonElement;
+    const pageInfo = document.getElementById("page-info")!;
+
+    const token = localStorage.getItem("jwt");
+    const userRaw = localStorage.getItem("user");
+    const user = userRaw ? JSON.parse(userRaw) : null;
+    const isProvider = user && (user.rol === "Proveedor de Servicios" || user.rol === "PROVEEDOR");
+
+    if (!token || !isProvider) {
+      authGuard.classList.remove("hidden");
+    } else {
+      content.classList.remove("hidden");
+
+      let currentPage = 0;
+      let totalPages = 0;
+
+      function renderRow(res: {
+        id: number;
+        servicioNombre: string;
+        clienteNombre: string;
+        clienteCorreo: string;
+        fechaInicio: string;
+        estado: string;
+      }) {
+        const statusColor = res.estado === "ACTIVA"
+          ? "text-emerald-400"
+          : "text-red-400";
+
+        return `
+          <tr class="border-b border-white/5 hover:bg-white/5 transition-colors">
+            <td class="py-3 px-4 text-white font-medium">${res.servicioNombre}</td>
+            <td class="py-3 px-4 text-white/80">${res.clienteNombre}</td>
+            <td class="py-3 px-4 text-white/60">${res.clienteCorreo}</td>
+            <td class="py-3 px-4 text-white/60">${res.fechaInicio}</td>
+            <td class="py-3 px-4">
+              <span class="${statusColor} text-sm font-medium">${res.estado}</span>
+            </td>
+          </tr>
+        `;
+      }
+
+      async function loadReservations(page = 0) {
+        loading.classList.remove("hidden");
+        emptyState.classList.add("hidden");
+        tableWrapper.classList.add("hidden");
+        pagination.classList.add("hidden");
+        tbody.innerHTML = "";
+
+        try {
+          const data = await getProviderReservations(page, 10, token!);
+
+          loading.classList.add("hidden");
+
+          if (data.content.length === 0) {
+            emptyState.classList.remove("hidden");
+            return;
+          }
+
+          tbody.innerHTML = data.content.map(renderRow).join("");
+          tableWrapper.classList.remove("hidden");
+
+          currentPage = data.number;
+          totalPages = data.totalPages;
+
+          if (totalPages > 1) {
+            pagination.classList.remove("hidden");
+            pageInfo.textContent = `Page ${currentPage + 1} of ${totalPages}`;
+            prevBtn.disabled = currentPage === 0;
+            nextBtn.disabled = currentPage >= totalPages - 1;
+          }
+        } catch (err) {
+          loading.classList.add("hidden");
+          emptyState.innerHTML = `
+            <p class="text-red-400 text-lg mb-2">Failed to load reservations</p>
+            <p class="text-white/40 text-sm">${err instanceof Error ? err.message : "Unknown error"}</p>
+          `;
+          emptyState.classList.remove("hidden");
+        }
+      }
+
+      prevBtn.addEventListener("click", () => loadReservations(currentPage - 1));
+      nextBtn.addEventListener("click", () => loadReservations(currentPage + 1));
+
+      loadReservations();
+    }
+  </script>
+</Layout>

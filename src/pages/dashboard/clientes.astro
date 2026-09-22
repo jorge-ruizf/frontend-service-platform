@@ -3,10 +3,484 @@ import Layout from "../../layouts/Layout.astro";
 import Navbar from "../../components/Navbar.astro";
 ---
 
-<Layout title="Client Search">
+<Layout title="Clients Management">
   <Navbar />
-  <main class="pt-24 px-6 max-w-7xl mx-auto">
-    <h1 class="text-3xl font-bold mb-4">Client Search - Name, Email, Phone</h1>
-    <p class="text-white/60">HU-04: Search clients by name, email, or phone number.</p>
+  <main class="pt-28 px-6 pb-16 max-w-7xl mx-auto">
+
+    <div id="auth-guard" class="hidden">
+      <div class="text-center py-20">
+        <p class="text-white/50 text-lg mb-4">You must be signed in to access this page.</p>
+        <a href="/login" class="px-6 py-2 bg-white text-black font-medium rounded-full transition-all hover:bg-white/90">
+          Sign In
+        </a>
+      </div>
+    </div>
+
+    <div id="dashboard-content" class="hidden">
+
+      <!-- LIST VIEW -->
+      <div id="list-view">
+        <div class="mb-10">
+          <h1 class="text-3xl font-bold mb-2">Clients Management</h1>
+          <p class="text-white/50">Search and manage client accounts.</p>
+        </div>
+
+        <div class="flex gap-4 mb-8">
+          <div class="flex-1">
+            <input
+              type="text"
+              id="search-input"
+              placeholder="Search by name, email, or phone..."
+              class="w-full px-4 py-3 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:border-white/30"
+            />
+          </div>
+          <button
+            id="search-btn"
+            class="px-6 py-3 bg-white text-black font-medium rounded-full transition-all hover:bg-white/90"
+          >
+            Search
+          </button>
+        </div>
+
+        <div id="loading" class="text-center py-20 text-white/50">
+          Loading clients...
+        </div>
+
+        <div id="empty-state" class="hidden text-center py-20">
+          <p class="text-white/40 text-lg">No clients found.</p>
+        </div>
+
+        <div id="table-wrapper" class="hidden overflow-x-auto">
+          <table class="w-full text-left">
+            <thead>
+              <tr class="border-b border-white/10">
+                <th class="py-3 px-4 text-sm font-medium text-white/50">Name</th>
+                <th class="py-3 px-4 text-sm font-medium text-white/50">Email</th>
+                <th class="py-3 px-4 text-sm font-medium text-white/50">Phone</th>
+                <th class="py-3 px-4 text-sm font-medium text-white/50">Status</th>
+                <th class="py-3 px-4 text-sm font-medium text-white/50"></th>
+              </tr>
+            </thead>
+            <tbody id="clients-table-body"></tbody>
+          </table>
+        </div>
+
+        <div id="pagination" class="hidden flex justify-center items-center gap-4 mt-8">
+          <button
+            id="prev-page"
+            class="px-4 py-2 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+          >
+            Previous
+          </button>
+          <span id="page-info" class="text-white/50 text-sm"></span>
+          <button
+            id="next-page"
+            class="px-4 py-2 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+          >
+            Next
+          </button>
+        </div>
+      </div>
+
+      <!-- DETAIL VIEW -->
+      <div id="detail-view" class="hidden">
+        <button
+          id="back-btn"
+          class="inline-flex items-center text-white/50 hover:text-white mb-6 transition-colors"
+        >
+          <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+          </svg>
+          Back to Clients
+        </button>
+
+        <div id="detail-loading" class="text-center py-20 text-white/50">
+          Loading client details...
+        </div>
+
+        <div id="error-state" class="hidden text-center py-20">
+          <p class="text-red-400 text-lg mb-2">Client not found</p>
+          <p class="text-white/40 text-sm" id="error-message"></p>
+        </div>
+
+        <div id="client-info" class="hidden mb-10">
+          <glass-element auto-size="true" radius="16" depth="30" blur="5" background-color="rgba(255,255,255,0.05)">
+            <div class="p-8">
+              <div class="flex items-start justify-between mb-6">
+                <div>
+                  <h1 class="text-2xl font-bold text-white mb-1" id="client-name"></h1>
+                  <p class="text-white/50" id="client-email"></p>
+                </div>
+                <span id="client-status" class="text-sm font-medium px-3 py-1 rounded-full"></span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div>
+                  <p class="text-xs text-white/40 mb-1">Phone</p>
+                  <p class="text-white" id="client-phone">-</p>
+                </div>
+                <div>
+                  <p class="text-xs text-white/40 mb-1">Document Number</p>
+                  <p class="text-white" id="client-doc">-</p>
+                </div>
+                <div>
+                  <p class="text-xs text-white/40 mb-1">Document Type ID</p>
+                  <p class="text-white" id="client-doc-type">-</p>
+                </div>
+                <div>
+                  <p class="text-xs text-white/40 mb-1">City ID</p>
+                  <p class="text-white" id="client-city">-</p>
+                </div>
+                <div class="sm:col-span-2">
+                  <p class="text-xs text-white/40 mb-1">Special Notes</p>
+                  <p class="text-white" id="client-notes">-</p>
+                </div>
+              </div>
+            </div>
+          </glass-element>
+        </div>
+
+        <div id="reservations-section" class="hidden">
+          <h2 class="text-xl font-bold text-white mb-4">Reservation History</h2>
+
+          <div id="reservations-loading" class="text-center py-10 text-white/50">
+            Loading reservations...
+          </div>
+
+          <div id="reservations-empty" class="hidden text-center py-10">
+            <p class="text-white/40">No reservations found for this client.</p>
+          </div>
+
+          <div id="reservations-table-wrapper" class="hidden overflow-x-auto">
+            <table class="w-full text-left">
+              <thead>
+                <tr class="border-b border-white/10">
+                  <th class="py-3 px-4 text-sm font-medium text-white/50">Service</th>
+                  <th class="py-3 px-4 text-sm font-medium text-white/50">Start Time</th>
+                  <th class="py-3 px-4 text-sm font-medium text-white/50">Status</th>
+                </tr>
+              </thead>
+              <tbody id="reservations-table-body"></tbody>
+            </table>
+          </div>
+
+          <div id="reservations-pagination" class="hidden flex justify-center items-center gap-4 mt-6">
+            <button
+              id="res-prev-page"
+              class="px-4 py-2 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+            >
+              Previous
+            </button>
+            <span id="res-page-info" class="text-white/50 text-sm"></span>
+            <button
+              id="res-next-page"
+              class="px-4 py-2 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </div>
   </main>
+
+  <script>
+    import { getClients, getClientById, getClientReservations } from "../../services/clients";
+
+    const authGuard = document.getElementById("auth-guard")!;
+    const content = document.getElementById("dashboard-content")!;
+    const listView = document.getElementById("list-view")!;
+    const detailView = document.getElementById("detail-view")!;
+    const loading = document.getElementById("loading")!;
+    const emptyState = document.getElementById("empty-state")!;
+    const tableWrapper = document.getElementById("table-wrapper")!;
+    const tbody = document.getElementById("clients-table-body")!;
+    const pagination = document.getElementById("pagination")!;
+    const prevBtn = document.getElementById("prev-page") as HTMLButtonElement;
+    const nextBtn = document.getElementById("next-page") as HTMLButtonElement;
+    const pageInfo = document.getElementById("page-info")!;
+    const searchInput = document.getElementById("search-input") as HTMLInputElement;
+    const searchBtn = document.getElementById("search-btn")!;
+    const backBtn = document.getElementById("back-btn")!;
+    const detailLoading = document.getElementById("detail-loading")!;
+    const errorState = document.getElementById("error-state")!;
+    const errorMessage = document.getElementById("error-message")!;
+    const clientInfo = document.getElementById("client-info")!;
+    const reservationsSection = document.getElementById("reservations-section")!;
+    const reservationsLoading = document.getElementById("reservations-loading")!;
+    const reservationsEmpty = document.getElementById("reservations-empty")!;
+    const reservationsTableWrapper = document.getElementById("reservations-table-wrapper")!;
+    const reservationsTbody = document.getElementById("reservations-table-body")!;
+    const reservationsPagination = document.getElementById("reservations-pagination")!;
+    const resPrevBtn = document.getElementById("res-prev-page") as HTMLButtonElement;
+    const resNextBtn = document.getElementById("res-next-page") as HTMLButtonElement;
+    const resPageInfo = document.getElementById("res-page-info")!;
+
+    const token = localStorage.getItem("jwt");
+    let currentPage = 0;
+    let totalPages = 0;
+    let currentSearch = "";
+    let resCurrentPage = 0;
+    let resTotalPages = 0;
+
+    if (!token) {
+      authGuard.classList.remove("hidden");
+    } else {
+      content.classList.remove("hidden");
+
+      function getClientIdFromURL(): number | null {
+        const params = new URLSearchParams(window.location.search);
+        const id = params.get("id");
+        return id ? Number(id) : null;
+      }
+
+      function navigateToDetail(clientId: number) {
+        const url = new URL(window.location.href);
+        url.searchParams.set("id", String(clientId));
+        window.history.pushState({}, "", url);
+        showDetail(clientId);
+      }
+
+      function navigateToList() {
+        const url = new URL(window.location.href);
+        url.searchParams.delete("id");
+        window.history.pushState({}, "", url);
+        showList();
+      }
+
+      function showList() {
+        listView.classList.remove("hidden");
+        detailView.classList.add("hidden");
+        document.title = "Clients Management";
+      }
+
+      function showDetail(clientId: number) {
+        listView.classList.add("hidden");
+        detailView.classList.remove("hidden");
+        document.title = "Client Details";
+        loadClientDetail(clientId);
+      }
+
+      function renderRow(client: {
+        idUsuario: number;
+        nombre: string;
+        apellido: string;
+        correo: string;
+        telefono: string;
+        estadoCuenta: string;
+      }) {
+        const statusColor = client.estadoCuenta === "ACTIVA"
+          ? "text-emerald-400"
+          : "text-red-400";
+
+        return `
+          <tr class="border-b border-white/5 hover:bg-white/5 transition-colors">
+            <td class="py-3 px-4 text-white">${client.nombre} ${client.apellido}</td>
+            <td class="py-3 px-4 text-white/60">${client.correo}</td>
+            <td class="py-3 px-4 text-white/60">${client.telefono}</td>
+            <td class="py-3 px-4">
+              <span class="${statusColor} text-sm font-medium">${client.estadoCuenta}</span>
+            </td>
+            <td class="py-3 px-4 text-right">
+              <button
+                class="view-details-btn text-sm text-white/60 hover:text-white px-3 py-1 rounded-full border border-white/10 hover:bg-white/10 transition-all"
+                data-client-id="${client.idUsuario}"
+              >
+                View Details
+              </button>
+            </td>
+          </tr>
+        `;
+      }
+
+      async function loadClients(page = 0) {
+        loading.classList.remove("hidden");
+        emptyState.classList.add("hidden");
+        tableWrapper.classList.add("hidden");
+        pagination.classList.add("hidden");
+        tbody.innerHTML = "";
+
+        try {
+          const data = await getClients(
+            { searchTerm: currentSearch || undefined, page, size: 10 },
+            token!
+          );
+
+          loading.classList.add("hidden");
+
+          if (data.content.length === 0) {
+            emptyState.classList.remove("hidden");
+            return;
+          }
+
+          tbody.innerHTML = data.content.map(renderRow).join("");
+          tableWrapper.classList.remove("hidden");
+
+          currentPage = data.number;
+          totalPages = data.totalPages;
+
+          if (totalPages > 1) {
+            pagination.classList.remove("hidden");
+            pageInfo.textContent = `Page ${currentPage + 1} of ${totalPages}`;
+            prevBtn.disabled = currentPage === 0;
+            nextBtn.disabled = currentPage >= totalPages - 1;
+          }
+
+          tbody.querySelectorAll(".view-details-btn").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const id = Number(btn.getAttribute("data-client-id"));
+              navigateToDetail(id);
+            });
+          });
+        } catch (err) {
+          loading.classList.add("hidden");
+          emptyState.innerHTML = `
+            <p class="text-red-400 text-lg mb-2">Failed to load clients</p>
+            <p class="text-white/40 text-sm">${err instanceof Error ? err.message : "Unknown error"}</p>
+          `;
+          emptyState.classList.remove("hidden");
+        }
+      }
+
+      function renderReservationRow(res: {
+        id: number;
+        servicioNombre: string;
+        fechaInicio: string;
+        estado: string;
+      }) {
+        const statusColor = res.estado === "ACTIVA"
+          ? "text-emerald-400"
+          : res.estado === "CANCELADA"
+            ? "text-red-400"
+            : "text-white/60";
+
+        return `
+          <tr class="border-b border-white/5 hover:bg-white/5 transition-colors">
+            <td class="py-3 px-4 text-white">${res.servicioNombre}</td>
+            <td class="py-3 px-4 text-white/60">${res.fechaInicio}</td>
+            <td class="py-3 px-4">
+              <span class="${statusColor} text-sm font-medium">${res.estado}</span>
+            </td>
+          </tr>
+        `;
+      }
+
+      async function loadClientDetail(clientId: number) {
+        detailLoading.classList.remove("hidden");
+        errorState.classList.add("hidden");
+        clientInfo.classList.add("hidden");
+        reservationsSection.classList.add("hidden");
+
+        try {
+          const client = await getClientById(clientId, token!);
+
+          detailLoading.classList.add("hidden");
+          clientInfo.classList.remove("hidden");
+          reservationsSection.classList.remove("hidden");
+
+          document.getElementById("client-name")!.textContent = `${client.nombre} ${client.apellido}`;
+          document.getElementById("client-email")!.textContent = client.correo;
+          document.getElementById("client-phone")!.textContent = client.telefono || "-";
+          document.getElementById("client-doc")!.textContent = client.numeroDocumento || "-";
+          document.getElementById("client-doc-type")!.textContent = String(client.idTipoDocumento || "-");
+          document.getElementById("client-city")!.textContent = String(client.idCiudad || "-");
+          document.getElementById("client-notes")!.textContent = client.notasEspeciales || "None";
+
+          const statusEl = document.getElementById("client-status")!;
+          statusEl.textContent = client.estadoCuenta;
+          statusEl.className = `text-sm font-medium px-3 py-1 rounded-full ${
+            client.estadoCuenta === "ACTIVA"
+              ? "text-emerald-400 bg-emerald-400/10"
+              : "text-red-400 bg-red-400/10"
+          }`;
+
+          loadReservations(clientId, 0);
+        } catch (err) {
+          detailLoading.classList.add("hidden");
+          errorMessage.textContent = err instanceof Error ? err.message : "Unknown error";
+          errorState.classList.remove("hidden");
+        }
+      }
+
+      async function loadReservations(clientId: number, page = 0) {
+        reservationsLoading.classList.remove("hidden");
+        reservationsEmpty.classList.add("hidden");
+        reservationsTableWrapper.classList.add("hidden");
+        reservationsPagination.classList.add("hidden");
+        reservationsTbody.innerHTML = "";
+
+        try {
+          const data = await getClientReservations(clientId, page, 10, token!);
+
+          reservationsLoading.classList.add("hidden");
+
+          if (data.content.length === 0) {
+            reservationsEmpty.classList.remove("hidden");
+            return;
+          }
+
+          reservationsTbody.innerHTML = data.content.map(renderReservationRow).join("");
+          reservationsTableWrapper.classList.remove("hidden");
+
+          resCurrentPage = data.number;
+          resTotalPages = data.totalPages;
+
+          if (resTotalPages > 1) {
+            reservationsPagination.classList.remove("hidden");
+            resPageInfo.textContent = `Page ${resCurrentPage + 1} of ${resTotalPages}`;
+            resPrevBtn.disabled = resCurrentPage === 0;
+            resNextBtn.disabled = resCurrentPage >= resTotalPages - 1;
+          }
+        } catch (err) {
+          reservationsLoading.classList.add("hidden");
+          reservationsEmpty.innerHTML = `
+            <p class="text-red-400 mb-2">Failed to load reservations</p>
+            <p class="text-white/40 text-sm">${err instanceof Error ? err.message : "Unknown error"}</p>
+          `;
+          reservationsEmpty.classList.remove("hidden");
+        }
+      }
+
+      searchBtn.addEventListener("click", () => {
+        currentSearch = searchInput.value.trim();
+        loadClients(0);
+      });
+
+      searchInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          currentSearch = searchInput.value.trim();
+          loadClients(0);
+        }
+      });
+
+      prevBtn.addEventListener("click", () => loadClients(currentPage - 1));
+      nextBtn.addEventListener("click", () => loadClients(currentPage + 1));
+      backBtn.addEventListener("click", navigateToList);
+      resPrevBtn.addEventListener("click", () => {
+        const clientId = getClientIdFromURL();
+        if (clientId) loadReservations(clientId, resCurrentPage - 1);
+      });
+      resNextBtn.addEventListener("click", () => {
+        const clientId = getClientIdFromURL();
+        if (clientId) loadReservations(clientId, resCurrentPage + 1);
+      });
+
+      window.addEventListener("popstate", () => {
+        const clientId = getClientIdFromURL();
+        if (clientId) {
+          showDetail(clientId);
+        } else {
+          showList();
+        }
+      });
+
+      const initialClientId = getClientIdFromURL();
+      if (initialClientId) {
+        showDetail(initialClientId);
+      } else {
+        showList();
+        loadClients();
+      }
+    }
+  </script>
 </Layout>

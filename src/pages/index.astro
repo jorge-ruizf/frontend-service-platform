@@ -86,8 +86,55 @@ import Navbar from "../components/Navbar.astro";
 
   </main>
 
+  <!-- Booking Modal -->
+  <div id="booking-modal" class="hidden fixed inset-0 z-[100] flex items-center justify-center p-6">
+    <div id="booking-backdrop" class="absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
+    <div class="relative w-full max-w-md">
+      <glass-element auto-size="true" radius="16" depth="30" blur="5" background-color="rgba(255,255,255,0.05)">
+        <div class="p-8">
+          <div class="flex items-center justify-between mb-6">
+            <h2 class="text-xl font-bold text-white">Book Service</h2>
+            <button id="close-modal" class="text-white/50 hover:text-white transition-colors">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <p id="booking-service-name" class="text-white/60 text-sm mb-4"></p>
+
+          <form id="booking-form">
+            <input type="hidden" id="booking-service-id" />
+
+            <div class="mb-4">
+              <label for="booking-time" class="block text-sm text-white/60 mb-1">Start Time (HH:mm)</label>
+              <input
+                type="time"
+                id="booking-time"
+                required
+                class="w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white focus:outline-none focus:border-white/30"
+              />
+            </div>
+
+            <div id="booking-error" class="hidden mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm"></div>
+            <div id="booking-success" class="hidden mb-4 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm"></div>
+
+            <button
+              type="submit"
+              id="booking-submit"
+              class="w-full bg-white text-black font-medium py-2 rounded-full transition-all hover:bg-white/90 disabled:opacity-50"
+            >
+              Confirm Booking
+            </button>
+          </form>
+        </div>
+      </glass-element>
+    </div>
+  </div>
+
   <script>
     import { getServices } from "../services/services";
+    import { createReservation } from "../services/reservations";
 
     const grid = document.getElementById("services-grid")!;
     const loading = document.getElementById("loading")!;
@@ -101,8 +148,24 @@ import Navbar from "../components/Navbar.astro";
     const maxPriceInput = document.getElementById("filter-max-price") as HTMLInputElement;
     const applyFiltersBtn = document.getElementById("apply-filters")!;
 
+    const modal = document.getElementById("booking-modal")!;
+    const backdrop = document.getElementById("booking-backdrop")!;
+    const closeModalBtn = document.getElementById("close-modal")!;
+    const bookingForm = document.getElementById("booking-form") as HTMLFormElement;
+    const bookingServiceId = document.getElementById("booking-service-id") as HTMLInputElement;
+    const bookingServiceName = document.getElementById("booking-service-name")!;
+    const bookingTime = document.getElementById("booking-time") as HTMLInputElement;
+    const bookingError = document.getElementById("booking-error")!;
+    const bookingSuccess = document.getElementById("booking-success")!;
+    const bookingSubmit = document.getElementById("booking-submit") as HTMLButtonElement;
+
     let currentPage = 0;
     let totalPages = 0;
+
+    const token = localStorage.getItem("jwt");
+    const userRaw = localStorage.getItem("user");
+    const user = userRaw ? JSON.parse(userRaw) : null;
+    const isClient = user && (user.rol === "Cliente" || user.rol === "CLIENTE");
 
     function formatPrice(price: number): string {
       return new Intl.NumberFormat("es-CO", {
@@ -120,6 +183,10 @@ import Navbar from "../components/Navbar.astro";
       duracion: number;
       precio: number;
     }) {
+      const bookButton = isClient
+        ? `<button class="book-btn mt-4 w-full py-2 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all text-sm font-medium" data-id="${service.id}" data-name="${service.nombre}">Book Service</button>`
+        : "";
+
       return `
         <div class="bg-white/5 border border-white/10 rounded-2xl p-6 hover:bg-white/10 transition-all duration-300">
           <div class="flex items-start justify-between mb-3">
@@ -133,8 +200,22 @@ import Navbar from "../components/Navbar.astro";
             <span class="text-white/60 text-sm">${service.duracion} min</span>
             <span class="text-white font-bold">${formatPrice(service.precio)}</span>
           </div>
+          ${bookButton}
         </div>
       `;
+    }
+
+    function openModal(serviceId: number, serviceName: string) {
+      bookingServiceId.value = String(serviceId);
+      bookingServiceName.textContent = `Service: ${serviceName}`;
+      bookingTime.value = "";
+      bookingError.classList.add("hidden");
+      bookingSuccess.classList.add("hidden");
+      modal.classList.remove("hidden");
+    }
+
+    function closeModal() {
+      modal.classList.add("hidden");
     }
 
     async function loadServices(page = 0) {
@@ -173,6 +254,14 @@ import Navbar from "../components/Navbar.astro";
           prevBtn.disabled = currentPage === 0;
           nextBtn.disabled = currentPage >= totalPages - 1;
         }
+
+        grid.querySelectorAll(".book-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const id = Number(btn.getAttribute("data-id"));
+            const name = btn.getAttribute("data-name") || "";
+            openModal(id, name);
+          });
+        });
       } catch (err) {
         loading.classList.add("hidden");
         emptyState.innerHTML = `
@@ -201,6 +290,36 @@ import Navbar from "../components/Navbar.astro";
     applyFiltersBtn.addEventListener("click", () => loadServices(0));
     prevBtn.addEventListener("click", () => loadServices(currentPage - 1));
     nextBtn.addEventListener("click", () => loadServices(currentPage + 1));
+    closeModalBtn.addEventListener("click", closeModal);
+    backdrop.addEventListener("click", closeModal);
+
+    bookingForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      bookingError.classList.add("hidden");
+      bookingSuccess.classList.add("hidden");
+      bookingSubmit.disabled = true;
+      bookingSubmit.textContent = "Booking...";
+
+      try {
+        await createReservation(
+          {
+            idServicio: Number(bookingServiceId.value),
+            fechaInicio: bookingTime.value,
+          },
+          token!
+        );
+
+        bookingSuccess.textContent = "Booking confirmed!";
+        bookingSuccess.classList.remove("hidden");
+        setTimeout(closeModal, 1500);
+      } catch (err) {
+        bookingError.textContent = err instanceof Error ? err.message : "Booking failed";
+        bookingError.classList.remove("hidden");
+      } finally {
+        bookingSubmit.disabled = false;
+        bookingSubmit.textContent = "Confirm Booking";
+      }
+    });
 
     loadCategories();
     loadServices();
