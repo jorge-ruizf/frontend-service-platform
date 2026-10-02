@@ -1,0 +1,144 @@
+---
+/**
+ * GlassSelect.astro (Tier A — native <select>)
+ * Native <select> with a transparent base inside a <LiquidGlass> trigger.
+ *
+ * The open popup / <option> list is OS-rendered and ignores backdrop
+ * filters, so options get an opaque dark treatment (`color-scheme: dark`
+ * + dark option background) for guaranteed readability. Closed trigger
+ * keeps full liquid-glass aesthetics. Options pass via <slot />, so both
+ * static <option> children and JS-appended options (loadCategories())
+ * keep working, and `select.value` reads are unchanged.
+ */
+import LiquidGlass from "./LiquidGlass.astro";
+
+interface GlassSurface {
+  radius?: number;
+  depth?: number;
+  blur?: number;
+  backgroundColor?: string;
+  padding?: string;
+}
+
+interface Props {
+  /** Required — preserves label association + existing page-script hooks. */
+  id: string;
+  name?: string;
+  required?: boolean;
+  disabled?: boolean;
+  value?: string;
+  /** Renders a <label for={id}> above the shell. */
+  label?: string;
+  /** Subtle glass shell tuning (defaults suit small form controls). */
+  glass?: GlassSurface;
+  /** Extra classes appended to the transparent select base. */
+  selectClass?: string;
+  /** Extra classes for the outer wrapper. */
+  class?: string;
+}
+
+const {
+  id,
+  name,
+  required = false,
+  disabled = false,
+  value,
+  label,
+  glass = {},
+  selectClass = "",
+  class: className = "",
+} = Astro.props;
+
+const {
+  radius = 12,
+  depth = 12,
+  blur = 4,
+  backgroundColor = "rgba(255,255,255,0.05)",
+  padding = "0px",
+} = glass;
+---
+
+<div class={className ? `w-full ${className}` : "w-full"}>
+  {label && (
+    <label for={id} class="block text-sm text-white/50 mb-1">{label}</label>
+  )}
+  <LiquidGlass
+    radius={radius}
+    depth={depth}
+    blur={blur}
+    backgroundColor={backgroundColor}
+    padding={padding}
+    autoSize={false}
+    style="width: 100%; display: block;"
+  >
+    <span class="glass-select-wrap">
+      <select
+        id={id}
+        name={name}
+        required={required || undefined}
+        disabled={disabled || undefined}
+        value={value}
+        class={`glass-select ${selectClass}`}
+      >
+        <slot />
+      </select>
+      <svg class="glass-select-chevron" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m6 9 6 6 6-6" />
+      </svg>
+    </span>
+  </LiquidGlass>
+</div>
+
+<style>
+  .glass-select-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+  }
+  .glass-select {
+    appearance: none;
+    -webkit-appearance: none;
+    background: transparent;
+    border: 0;
+    outline: none;
+    width: 100%;
+    padding: 0.5rem 2.25rem 0.5rem 1rem; /* left space + right space for chevron */
+    color: #fff;
+    color-scheme: dark;
+    font-size: 1rem;
+    cursor: pointer;
+  }
+  .glass-select:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  /* Explicit dark-theme contrast for the closed trigger AND the option
+     rows. `color-scheme: dark` flips the native popup chrome to dark on
+     Chromium/Safari; the opaque option background covers Firefox rows and
+     the closed-state everywhere. Native popups ignore backdrop filters by
+     design, so rows stay flat dark (no glass refraction in the list). */
+  select.glass-select,
+  select.glass-select option,
+  select.glass-select optgroup {
+    background-color: #12132a;
+    color: #ffffff;
+    color-scheme: dark;
+  }
+  /* Closed-state selected row keeps the trigger transparent so the glass
+     shell shows through; the open list uses the opaque rule above. */
+  select.glass-select {
+    background-color: transparent;
+  }
+  .glass-select-chevron {
+    position: absolute;
+    right: 0.25rem;
+    pointer-events: none;
+    color: rgba(255, 255, 255, 0.5);
+    flex-shrink: 0;
+  }
+  liquid-glass:focus-within {
+    outline: 1px solid rgba(255, 255, 255, 0.3);
+    outline-offset: 2px;
+  }
+</style>

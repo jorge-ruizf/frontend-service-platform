@@ -1,6 +1,8 @@
 ---
 import Layout from "../../layouts/Layout.astro";
 import Navbar from "../../components/Navbar.astro";
+import LiquidGlass from "../../components/LiquidGlass.astro";
+import GlassInput from "../../components/GlassInput.astro";
 ---
 
 <Layout title="Clients Management">
@@ -27,11 +29,10 @@ import Navbar from "../../components/Navbar.astro";
 
         <div class="flex gap-4 mb-8">
           <div class="flex-1">
-            <input
-              type="text"
+            <GlassInput
               id="search-input"
+              type="search"
               placeholder="Search by name, email, or phone..."
-              class="w-full px-4 py-3 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:border-white/30"
             />
           </div>
           <button
@@ -104,7 +105,7 @@ import Navbar from "../../components/Navbar.astro";
         </div>
 
         <div id="client-info" class="hidden mb-10">
-          <glass-element auto-size="true" radius="16" depth="30" blur="5" background-color="rgba(255,255,255,0.05)">
+          <LiquidGlass radius={16} depth={30} blur={5} backgroundColor="rgba(255,255,255,0.05)">
             <div class="p-8">
               <div class="flex items-start justify-between mb-6">
                 <div>
@@ -136,7 +137,7 @@ import Navbar from "../../components/Navbar.astro";
                 </div>
               </div>
             </div>
-          </glass-element>
+          </LiquidGlass>
         </div>
 
         <div id="reservations-section" class="hidden">

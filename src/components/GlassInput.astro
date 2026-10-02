@@ -1,0 +1,128 @@
+---
+/**
+ * GlassInput.astro
+ * Native <input> projected into a subtle <LiquidGlass> shell.
+ *
+ * The input itself stays in light DOM (focus, keyboard, autofill and
+ * `document.getElementById()` hooks keep working untouched). Surface
+ * treatment lives on the glass shell; the input base is transparent.
+ */
+import LiquidGlass from "./LiquidGlass.astro";
+
+interface GlassSurface {
+  radius?: number;
+  depth?: number;
+  blur?: number;
+  backgroundColor?: string;
+  padding?: string;
+}
+
+interface Props {
+  /** Required — preserves label association + existing page-script hooks. */
+  id: string;
+  name?: string;
+  type?: string;
+  placeholder?: string;
+  value?: string | number;
+  required?: boolean;
+  disabled?: boolean;
+  readonly?: boolean;
+  min?: number | string;
+  max?: number | string;
+  step?: number | string;
+  autocomplete?: string;
+  inputmode?: string;
+  /** Renders a <label for={id}> above the shell. */
+  label?: string;
+  /** Subtle glass shell tuning (defaults suit small form controls). */
+  glass?: GlassSurface;
+  /** Extra classes appended to the transparent input base. */
+  inputClass?: string;
+  /** Extra classes for the outer wrapper. */
+  class?: string;
+}
+
+const {
+  id,
+  name,
+  type = "text",
+  placeholder,
+  value,
+  required = false,
+  disabled = false,
+  readonly = false,
+  min,
+  max,
+  step,
+  autocomplete,
+  inputmode,
+  label,
+  glass = {},
+  inputClass = "",
+  class: className = "",
+} = Astro.props;
+
+const {
+  radius = 12,
+  depth = 12,
+  blur = 4,
+  backgroundColor = "rgba(255,255,255,0.05)",
+  padding = "0px",
+} = glass;
+---
+
+<div class={className ? `w-full ${className}` : "w-full"}>
+  {label && (
+    <label for={id} class="block text-sm text-white/50 mb-1">{label}</label>
+  )}
+  <LiquidGlass
+    radius={radius}
+    depth={depth}
+    blur={blur}
+    backgroundColor={backgroundColor}
+    padding={padding}
+    autoSize={false}
+    style="width: 100%; display: block;"
+  >
+    <input
+      id={id}
+      name={name}
+      type={type}
+      placeholder={placeholder}
+      value={value}
+      required={required || undefined}
+      disabled={disabled || undefined}
+      readonly={readonly || undefined}
+      min={min}
+      max={max}
+      step={step}
+      autocomplete={autocomplete}
+      inputmode={inputmode}
+      class={`glass-input ${inputClass}`}
+    />
+  </LiquidGlass>
+</div>
+
+<style>
+  .glass-input {
+    background: transparent;
+    border: 0;
+    outline: none;
+    width: 100%;
+    padding: 0.5rem 1rem; /* ensures 16px space on left & right */
+    color: #fff;
+    color-scheme: dark;
+    font-size: 1rem;
+  }
+  .glass-input::placeholder {
+    color: rgba(255, 255, 255, 0.3);
+  }
+  .glass-input:disabled {
+    opacity: 0.5;
+  }
+  /* Visible keyboard-focus ring on the glass shell (no engine change needed). */
+  liquid-glass:focus-within {
+    outline: 1px solid rgba(255, 255, 255, 0.3);
+    outline-offset: 2px;
+  }
+</style>

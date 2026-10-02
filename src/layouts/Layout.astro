@@ -16,10 +16,12 @@ const { title = "Service Platform" } = Astro.props;
     <meta name="description" content="Service Reservation Platform" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>{title}</title>
-    <script is:inline src="/scripts/displacement-utils.js"></script>
-    <script is:inline src="/scripts/glass-element.js"></script>
   </head>
   <body class="min-h-screen bg-wave text-white">
-    <slot />
+    <!-- Global geometric background overlay -->
+    <div class="bg-geo-overlay" aria-hidden="true"></div>
+    <div class="relative z-10">
+      <slot />
+    </div>
   </body>
 </html>

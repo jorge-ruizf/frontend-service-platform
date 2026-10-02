@@ -1,6 +1,9 @@
 ---
 import Layout from "../layouts/Layout.astro";
 import Navbar from "../components/Navbar.astro";
+import LiquidGlass from "../components/LiquidGlass.astro";
+import GlassInput from "../components/GlassInput.astro";
+import GlassSelect from "../components/GlassSelect.astro";
 ---
 
 <Layout title="Public Catalog">
@@ -15,33 +18,15 @@ import Navbar from "../components/Navbar.astro";
     <!-- Filters -->
     <div class="flex flex-wrap gap-4 mb-8">
       <div class="flex-1 min-w-[200px]">
-        <label for="filter-category" class="block text-sm text-white/50 mb-1">Category</label>
-        <select
-          id="filter-category"
-          class="w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white focus:outline-none focus:border-white/30"
-        >
+        <GlassSelect id="filter-category" label="Category">
           <option value="">All Categories</option>
-        </select>
+        </GlassSelect>
       </div>
       <div class="w-40">
-        <label for="filter-min-price" class="block text-sm text-white/50 mb-1">Min Price</label>
-        <input
-          type="number"
-          id="filter-min-price"
-          placeholder="0"
-          min="0"
-          class="w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white focus:outline-none focus:border-white/30"
-        />
+        <GlassInput id="filter-min-price" type="number" label="Min Price" placeholder="0" min={0} />
       </div>
       <div class="w-40">
-        <label for="filter-max-price" class="block text-sm text-white/50 mb-1">Max Price</label>
-        <input
-          type="number"
-          id="filter-max-price"
-          placeholder="999999"
-          min="0"
-          class="w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white focus:outline-none focus:border-white/30"
-        />
+        <GlassInput id="filter-max-price" type="number" label="Max Price" placeholder="999999" min={0} />
       </div>
       <div class="flex items-end">
         <button
@@ -64,7 +49,7 @@ import Navbar from "../components/Navbar.astro";
     </div>
 
     <!-- Service Cards Grid -->
-    <div id="services-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+    <div id="services-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
     </div>
 
     <!-- Pagination -->
@@ -86,15 +71,13 @@ import Navbar from "../components/Navbar.astro";
 
   </main>
 
-  <!-- Booking Modal -->
-  <div id="booking-modal" class="hidden fixed inset-0 z-[100] flex items-center justify-center p-6">
-    <div id="booking-backdrop" class="absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
-    <div class="relative w-full max-w-md">
-      <glass-element auto-size="true" radius="16" depth="30" blur="5" background-color="rgba(255,255,255,0.05)">
+  <!-- Inline Booking Panel (replaces legacy modal overlay) -->
+  <section id="booking-panel" class="hidden mt-10 w-full max-w-md mx-auto">
+      <LiquidGlass radius={16} depth={30} blur={5} backgroundColor="rgba(255,255,255,0.05)">
         <div class="p-8">
           <div class="flex items-center justify-between mb-6">
             <h2 class="text-xl font-bold text-white">Book Service</h2>
-            <button id="close-modal" class="text-white/50 hover:text-white transition-colors">
+            <button id="close-booking" class="text-white/50 hover:text-white transition-colors" aria-label="Close booking form">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
@@ -107,13 +90,7 @@ import Navbar from "../components/Navbar.astro";
             <input type="hidden" id="booking-service-id" />
 
             <div class="mb-4">
-              <label for="booking-time" class="block text-sm text-white/60 mb-1">Start Time (HH:mm)</label>
-              <input
-                type="time"
-                id="booking-time"
-                required
-                class="w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white focus:outline-none focus:border-white/30"
-              />
+              <GlassInput id="booking-time" type="time" label="Start Time (HH:mm)" required />
             </div>
 
             <div id="booking-error" class="hidden mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm"></div>
@@ -128,9 +105,8 @@ import Navbar from "../components/Navbar.astro";
             </button>
           </form>
         </div>
-      </glass-element>
-    </div>
-  </div>
+      </LiquidGlass>
+  </section>
 
   <script>
     import { getServices } from "../services/services";
@@ -148,9 +124,8 @@ import Navbar from "../components/Navbar.astro";
     const maxPriceInput = document.getElementById("filter-max-price") as HTMLInputElement;
     const applyFiltersBtn = document.getElementById("apply-filters")!;
 
-    const modal = document.getElementById("booking-modal")!;
-    const backdrop = document.getElementById("booking-backdrop")!;
-    const closeModalBtn = document.getElementById("close-modal")!;
+    const panel = document.getElementById("booking-panel")!;
+    const closeBookingBtn = document.getElementById("close-booking")!;
     const bookingForm = document.getElementById("booking-form") as HTMLFormElement;
     const bookingServiceId = document.getElementById("booking-service-id") as HTMLInputElement;
     const bookingServiceName = document.getElementById("booking-service-name")!;
@@ -175,6 +150,13 @@ import Navbar from "../components/Navbar.astro";
       }).format(price);
     }
 
+    // Explicit dark styling per option (inline styles bypass Astro's scoped
+    // CSS and apply equally to static and JS-created <option> nodes).
+    function styleOption(opt: HTMLOptionElement) {
+      opt.style.backgroundColor = "#12132A";
+      opt.style.color = "#FFFFFF";
+    }
+
     function renderCard(service: {
       id: number;
       nombre: string;
@@ -188,34 +170,41 @@ import Navbar from "../components/Navbar.astro";
         : "";
 
       return `
-        <div class="bg-white/5 border border-white/10 rounded-2xl p-6 hover:bg-white/10 transition-all duration-300">
-          <div class="flex items-start justify-between mb-3">
-            <span class="text-xs font-medium px-3 py-1 rounded-full bg-white/10 text-white/70">
-              ${service.categoria}
-            </span>
+        <liquid-glass width="360" height="200" radius="14" depth="20" blur="4" background-color="rgba(255,255,255,0.05)" style="width: 360px; height: 200px;">
+          <div class="w-full h-full p-5 flex flex-col justify-between text-left">
+            <div class="flex flex-col flex-1 mb-3">
+              <div class="flex items-start justify-between mb-2">
+                <span class="text-xs font-medium px-3 py-1 rounded-full bg-white/10 text-white/70">
+                  ${service.categoria}
+                </span>
+              </div>
+              <h3 class="text-lg font-semibold text-white mb-1">${service.nombre}</h3>
+              <p class="text-sm text-white/50 line-clamp-2 flex-1">${service.descripcion}</p>
+            </div>
+            <div class="pt-3 border-t border-white/10 mt-auto">
+              <div class="flex items-center justify-between">
+                <span class="text-white/60 text-sm">${service.duracion} min</span>
+                <span class="text-white font-bold">${formatPrice(service.precio)}</span>
+              </div>
+              ${bookButton}
+            </div>
           </div>
-          <h3 class="text-lg font-semibold text-white mb-2">${service.nombre}</h3>
-          <p class="text-sm text-white/50 mb-4 line-clamp-2">${service.descripcion}</p>
-          <div class="flex items-center justify-between pt-3 border-t border-white/10">
-            <span class="text-white/60 text-sm">${service.duracion} min</span>
-            <span class="text-white font-bold">${formatPrice(service.precio)}</span>
-          </div>
-          ${bookButton}
-        </div>
+        </liquid-glass>
       `;
     }
 
-    function openModal(serviceId: number, serviceName: string) {
+    function openBooking(serviceId: number, serviceName: string) {
       bookingServiceId.value = String(serviceId);
       bookingServiceName.textContent = `Service: ${serviceName}`;
       bookingTime.value = "";
       bookingError.classList.add("hidden");
       bookingSuccess.classList.add("hidden");
-      modal.classList.remove("hidden");
+      panel.classList.remove("hidden");
+      panel.scrollIntoView({ behavior: "smooth", block: "center" });
     }
 
-    function closeModal() {
-      modal.classList.add("hidden");
+    function closeBooking() {
+      panel.classList.add("hidden");
     }
 
     async function loadServices(page = 0) {
@@ -259,7 +248,7 @@ import Navbar from "../components/Navbar.astro";
           btn.addEventListener("click", () => {
             const id = Number(btn.getAttribute("data-id"));
             const name = btn.getAttribute("data-name") || "";
-            openModal(id, name);
+            openBooking(id, name);
           });
         });
       } catch (err) {
@@ -280,6 +269,7 @@ import Navbar from "../components/Navbar.astro";
           const opt = document.createElement("option");
           opt.value = cat;
           opt.textContent = cat;
+          styleOption(opt);
           categorySelect.appendChild(opt);
         });
       } catch {
@@ -290,8 +280,7 @@ import Navbar from "../components/Navbar.astro";
     applyFiltersBtn.addEventListener("click", () => loadServices(0));
     prevBtn.addEventListener("click", () => loadServices(currentPage - 1));
     nextBtn.addEventListener("click", () => loadServices(currentPage + 1));
-    closeModalBtn.addEventListener("click", closeModal);
-    backdrop.addEventListener("click", closeModal);
+    closeBookingBtn.addEventListener("click", closeBooking);
 
     bookingForm.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -311,7 +300,7 @@ import Navbar from "../components/Navbar.astro";
 
         bookingSuccess.textContent = "Booking confirmed!";
         bookingSuccess.classList.remove("hidden");
-        setTimeout(closeModal, 1500);
+        setTimeout(closeBooking, 1500);
       } catch (err) {
         bookingError.textContent = err instanceof Error ? err.message : "Booking failed";
         bookingError.classList.remove("hidden");
@@ -320,6 +309,9 @@ import Navbar from "../components/Navbar.astro";
         bookingSubmit.textContent = "Confirm Booking";
       }
     });
+
+    // Dark-style any static <option> elements present at load.
+    categorySelect.querySelectorAll("option").forEach(styleOption);
 
     loadCategories();
     loadServices();

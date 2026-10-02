@@ -1,21 +1,26 @@
 /**
- * Web Component GlassElement
- * Efecto de cristal líquido usando filtros SVG
- * 
+ * Web Component LiquidGlassElement (<liquid-glass>)
+ * Efecto de cristal líquido usando filtros SVG.
+ *
+ * Fork de `glass-element.js` (legacy, ya eliminado):
+ * - Visual 100% compatible (mismo pipeline SVG/backdrop-filter/fallback).
+ * - Nuevo modo por defecto: contenedor estático (sin press effect).
+ * - Opt-in interactivo vía atributo `pressable`.
+ *
  * Funciona mejor en navegadores basados en Chromium.
  * Incluye fallback automático con blur simple para otros navegadores.
  */
 
-class GlassElement extends HTMLElement {
+class LiquidGlassElement extends HTMLElement {
     constructor() {
         super();
         this.clicked = false;
         this.attachShadow({ mode: 'open' });
-        
+
         // Detectar soporte de filtros SVG en backdrop-filter (solo una vez por clase)
-        if (GlassElement._svgFilterSupport === undefined) {
-            GlassElement._svgFilterSupport = this.detectSVGFilterSupport();
-            console.log(`[GlassElement] SVG Filter Support: ${GlassElement._svgFilterSupport ? '✅ YES' : '❌ NO'} (${navigator.userAgent.match(/(chrome|firefox|safari|edg)/i)?.[0] || 'unknown'})`);
+        if (LiquidGlassElement._svgFilterSupport === undefined) {
+            LiquidGlassElement._svgFilterSupport = this.detectSVGFilterSupport();
+            console.log(`[LiquidGlass] SVG Filter Support: ${LiquidGlassElement._svgFilterSupport ? '✅ YES' : '❌ NO'} (${navigator.userAgent.match(/(chrome|firefox|safari|edg)/i)?.[0] || 'unknown'})`);
         }
     }
 
@@ -26,7 +31,7 @@ class GlassElement extends HTMLElement {
         // Primero verificar si backdrop-filter está soportado
         const testElement = document.createElement('div');
         testElement.style.backdropFilter = 'blur(1px)';
-        
+
         if (!testElement.style.backdropFilter) {
             return false;
         }
@@ -36,17 +41,17 @@ class GlassElement extends HTMLElement {
         const isChrome = /chrome|chromium|crios|edg/.test(userAgent) && !/firefox|fxios/.test(userAgent);
         const isFirefox = /firefox|fxios/.test(userAgent);
         const isSafari = /safari/.test(userAgent) && !/chrome|chromium|crios|edg/.test(userAgent);
-        
+
         // Solo Chromium-based soportan filtros SVG en backdrop-filter
         // Firefox y Safari NO los soportan (al menos hasta 2025)
         if (isChrome) {
             return true;
         }
-        
+
         if (isFirefox || isSafari) {
             return false;
         }
-        
+
         // Para otros navegadores, intentar detección
         try {
             testElement.style.backdropFilter = 'url(#test)';
@@ -60,18 +65,27 @@ class GlassElement extends HTMLElement {
      * Getter para saber si el navegador soporta filtros SVG
      */
     get hasSVGFilterSupport() {
-        return GlassElement._svgFilterSupport;
+        return LiquidGlassElement._svgFilterSupport;
+    }
+
+    /**
+     * Modo interactivo opt-in. Sin `pressable`, el componente es un
+     * contenedor visual puramente estático (sin cursor pointer,
+     * sin scale en :active y sin boost de profundidad al presionar).
+     */
+    get isPressable() {
+        return this.hasAttribute('pressable');
     }
 
     static get observedAttributes() {
         return [
-            'width', 
-            'height', 
-            'radius', 
-            'depth', 
-            'blur', 
-            'strength', 
-            'chromatic-aberration', 
+            'width',
+            'height',
+            'radius',
+            'depth',
+            'blur',
+            'strength',
+            'chromatic-aberration',
             'debug',
             'background-color',
             'responsive',
@@ -79,7 +93,8 @@ class GlassElement extends HTMLElement {
             'base-height',
             'auto-size',
             'min-width',
-            'min-height'
+            'min-height',
+            'pressable'
         ];
     }
 
@@ -87,7 +102,7 @@ class GlassElement extends HTMLElement {
         this.render();
         this.setupEventListeners();
         this.setupResponsive();
-        
+
         // Observer para auto-size
         if (this.autoSize) {
             this.setupAutoSizeObserver();
@@ -100,11 +115,11 @@ class GlassElement extends HTMLElement {
             // Pequeño delay para que el contenido se renderice
             setTimeout(() => this.updateStyles(), 0);
         });
-        
-        observer.observe(this, { 
-            childList: true, 
-            subtree: true, 
-            characterData: true 
+
+        observer.observe(this, {
+            childList: true,
+            subtree: true,
+            characterData: true
         });
 
         // ResizeObserver para cambios de tamaño
@@ -112,7 +127,8 @@ class GlassElement extends HTMLElement {
             const resizeObserver = new ResizeObserver(() => {
                 this.updateStyles();
             });
-            resizeObserver.observe(this.shadowRoot.querySelector('.glass-box'));
+            const glassBox = this.shadowRoot.querySelector('.glass-box');
+            if (glassBox) resizeObserver.observe(glassBox);
         }
     }
 
@@ -127,10 +143,10 @@ class GlassElement extends HTMLElement {
     updateResponsiveSize() {
         const baseWidth = parseInt(this.getAttribute('base-width') || this.getAttribute('width')) || 200;
         const baseHeight = parseInt(this.getAttribute('base-height') || this.getAttribute('height')) || 200;
-        
+
         const viewport = window.innerWidth;
         let scale = 1;
-        
+
         if (viewport < 480) {
             scale = 0.6; // Móvil pequeño
         } else if (viewport < 768) {
@@ -138,10 +154,10 @@ class GlassElement extends HTMLElement {
         } else if (viewport < 1024) {
             scale = 0.9; // Tablet
         }
-        
+
         const newWidth = Math.round(baseWidth * scale);
         const newHeight = Math.round(baseHeight * scale);
-        
+
         // Solo actualizar si cambió el tamaño
         if (newWidth !== this.width || newHeight !== this.height) {
             this.setAttribute('width', newWidth);
@@ -150,8 +166,10 @@ class GlassElement extends HTMLElement {
     }
 
     attributeChangedCallback() {
-        if (this.shadowRoot) {
+        if (this.shadowRoot && this.shadowRoot.querySelector('.glass-box')) {
             this.render();
+            // render() reconstruye el DOM del shadow root, re-vincular listeners
+            this.setupEventListeners();
         }
     }
 
@@ -204,14 +222,23 @@ class GlassElement extends HTMLElement {
         return parseInt(this.getAttribute('min-height')) || 0;
     }
 
-    // Calcular la profundidad dinámica basada en el estado de click
+    // Calcular la profundidad dinámica basada en el estado de click.
+    // En modo estático (sin `pressable`) la profundidad es siempre constante.
     get depth() {
+        if (!this.isPressable) return this.baseDepth;
         return this.baseDepth / (this.clicked ? 0.7 : 1);
     }
 
     setupEventListeners() {
+        // Modo estático: sin listeners de presión, sin estado clicked.
+        if (!this.isPressable) {
+            this.clicked = false;
+            return;
+        }
+
         const glassBox = this.shadowRoot.querySelector('.glass-box');
-        
+        if (!glassBox) return;
+
         glassBox.addEventListener('mousedown', () => {
             this.clicked = true;
             this.updateStyles();
@@ -251,32 +278,32 @@ class GlassElement extends HTMLElement {
 
         if (this.autoSize) {
             // Auto-size: obtener dimensiones del contenido de manera más precisa
-            
+
             // Primero, asegurar que no hay filtros interfiriendo
             element.style.backdropFilter = 'none';
             element.style.background = 'rgba(255, 255, 255, 0.4)';
-            
+
             // Forzar múltiples reflows para asegurar medición correcta
             element.offsetWidth;
             element.offsetHeight;
-            
+
             // Obtener dimensiones usando múltiples métodos para mayor precisión
             const rect = element.getBoundingClientRect();
-            
+
             // Usar el método más confiable: getBoundingClientRect
             let actualWidth = Math.ceil(rect.width);
             let actualHeight = Math.ceil(rect.height);
-            
+
             // Si las dimensiones son 0, esperar al siguiente frame
             if (actualWidth === 0 || actualHeight === 0) {
                 requestAnimationFrame(() => this.updateStyles());
                 return;
             }
-            
+
             // Aplicar tamaños mínimos si están especificados
             actualWidth = Math.max(actualWidth, this.minWidth);
             actualHeight = Math.max(actualHeight, this.minHeight);
-            
+
             // Asegurar tamaños mínimos razonables para el filtro SVG
             actualWidth = Math.max(actualWidth, 50);
             actualHeight = Math.max(actualHeight, 30);
@@ -310,14 +337,40 @@ class GlassElement extends HTMLElement {
                 element.style.boxShadow = '1px 1px 1px 0px rgba(255,255,255, 0.60) inset, -1px -1px 1px 0px rgba(255,255,255, 0.60) inset, 0px 0px 16px 0px rgba(0,0,0, 0.04)';
             }
         } else {
-            // Fixed size: usar dimensiones específicas
-            element.style.height = `${this.height}px`;
-            element.style.width = `${this.width}px`;
+            // Fixed size: usar dimensiones específicas. Sin width/height
+            // explícitos (modo fluido — p.ej. controles de formulario con
+            // width:100% desde CSS), medir la caja real en vez de asumir
+            // el fallback de 200x200 para que el mapa SVG coincida con el
+            // tamaño renderizado.
+            const hasExplicitSize = this.hasAttribute('width') || this.hasAttribute('height');
+            let boxWidth = this.width;
+            let boxHeight = this.height;
+
+            if (!hasExplicitSize) {
+                element.style.width = '100%';
+                element.offsetWidth;
+                element.offsetHeight;
+                const fluidRect = element.getBoundingClientRect();
+                const measuredWidth = Math.ceil(fluidRect.width);
+                const measuredHeight = Math.ceil(fluidRect.height);
+
+                // Si las dimensiones son 0, esperar al siguiente frame
+                if (measuredWidth === 0 || measuredHeight === 0) {
+                    requestAnimationFrame(() => this.updateStyles());
+                    return;
+                }
+
+                boxWidth = Math.max(measuredWidth, this.minWidth, 50);
+                boxHeight = Math.max(measuredHeight, this.minHeight, 30);
+            } else {
+                element.style.height = `${boxHeight}px`;
+                element.style.width = `${boxWidth}px`;
+            }
 
             if (this.debug) {
                 element.style.background = `url("${getDisplacementMap({
-                    height: this.height,
-                    width: this.width,
+                    height: boxHeight,
+                    width: boxWidth,
                     radius: this.radius,
                     depth: this.depth
                 })}")`;
@@ -332,8 +385,8 @@ class GlassElement extends HTMLElement {
             } else {
                 // Efecto completo con SVG filters
                 element.style.backdropFilter = `blur(${this.blur / 2}px) url('${getDisplacementFilter({
-                    height: this.height,
-                    width: this.width,
+                    height: boxHeight,
+                    width: boxWidth,
                     radius: this.radius,
                     depth: this.depth,
                     strength: this.strength,
@@ -346,24 +399,28 @@ class GlassElement extends HTMLElement {
     }
 
     render() {
+        const pressable = this.isPressable;
         this.shadowRoot.innerHTML = `
             <style>
                 :host {
                     display: ${this.autoSize ? 'inline-block' : 'block'};
                 }
-                
+
                 .glass-box {
                     background: rgba(255, 255, 255, 0.4);
                     box-shadow: 1px 1px 1px 0px rgba(255,255,255, 0.60) inset, -1px -1px 1px 0px rgba(255,255,255, 0.60) inset, 0px 0px 16px 0px rgba(0,0,0, 0.04);
-                    cursor: pointer;
+                    cursor: ${pressable ? 'pointer' : 'default'};
                     transition: transform 0.1s ease;
                     position: relative;
                     ${this.autoSize ? `display: inline-block; width: fit-content; min-width: ${this.minWidth}px; min-height: ${this.minHeight}px;` : ''}
+                    ${!this.autoSize && !this.hasAttribute('width') ? 'width: 100%; display: block;' : ''}
                 }
-                
+
+                ${pressable ? `
                 .glass-box:active {
                     transform: scale(0.98);
                 }
+                ` : ''}
 
                 .content {
                     ${this.autoSize ? '' : 'width: 100%; height: 100%;'}
@@ -385,7 +442,7 @@ class GlassElement extends HTMLElement {
 
         // Aplicar estilos dinámicos después del render
         const glassBox = this.shadowRoot.querySelector('.glass-box');
-        
+
         // Si es auto-size, esperar a que el contenido se renderice completamente
         if (this.autoSize) {
             // Usar doble requestAnimationFrame para asegurar que el layout esté completo
@@ -400,5 +457,7 @@ class GlassElement extends HTMLElement {
     }
 }
 
-// Registrar el Web Component
-customElements.define('glass-element', GlassElement);
+// Registrar el Web Component.
+if (!customElements.get('liquid-glass')) {
+    customElements.define('liquid-glass', LiquidGlassElement);
+}

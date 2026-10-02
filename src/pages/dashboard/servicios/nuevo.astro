@@ -1,6 +1,7 @@
 ---
 import Layout from "../../../layouts/Layout.astro";
 import Navbar from "../../../components/Navbar.astro";
+import LiquidGlass from "../../../components/LiquidGlass.astro";
 ---
 
 <Layout title="Create Service">
@@ -30,7 +31,7 @@ import Navbar from "../../../components/Navbar.astro";
         <p class="text-white/50">Fill in the details to list your service on the platform.</p>
       </div>
 
-      <glass-element auto-size="true" radius="16" depth="30" blur="5" background-color="rgba(255,255,255,0.05)">
+      <LiquidGlass radius={16} depth={30} blur={5} backgroundColor="rgba(255,255,255,0.05)">
         <div class="p-8">
           <form id="create-service-form">
 
@@ -120,7 +121,7 @@ import Navbar from "../../../components/Navbar.astro";
 
           </form>
         </div>
-      </glass-element>
+      </LiquidGlass>
 
     </div>
   </main>

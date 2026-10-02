@@ -1,0 +1,98 @@
+---
+/**
+ * LiquidGlass.astro
+ * Wrapper tipado para el Web Component <liquid-glass>.
+ *
+ * - Por defecto: contenedor visual estático (sin press effect, sin popup).
+ * - Opt-in interactivo: <LiquidGlass pressable> para restaurar el
+ *   efecto de presión del legacy <glass-element>.
+ * - Contenido arbitrario vía <slot /> (default slot).
+ *
+ * Los scripts se cargan con alcance de componente (solo en páginas que
+ * usan LiquidGlass). `displacement-utils.js` debe ir antes que
+ * `liquid-glass.js` por la dependencia global window.DisplacementUtils.
+ */
+
+interface Props {
+  /** Radio de borde en px (mapea a `radius`). Default 16. */
+  radius?: number;
+  /** Profundidad de refracción (mapea a `depth`). Default 30. */
+  depth?: number;
+  /** Blur base (mapea a `blur`). Default 5. */
+  blur?: number;
+  /** Escala del displacement (mapea a `strength`). Default 100. */
+  strength?: number;
+  /** Aberración cromática experimental (mapea a `chromatic-aberration`). Default 0. */
+  chromaticAberration?: number;
+  /** Color de fondo del vidrio (mapea a `background-color`). */
+  backgroundColor?: string;
+  /** Ancho fijo (solo sin autoSize). Mapea a `width`. */
+  width?: number;
+  /** Alto fijo (solo sin autoSize). Mapea a `height`. */
+  height?: number;
+  /** Auto-ajuste al contenido (mapea a `auto-size`). Default true. */
+  autoSize?: boolean;
+  /** Ancho mínimo en px (mapea a `min-width`). */
+  minWidth?: number;
+  /** Alto mínimo en px (mapea a `min-height`). */
+  minHeight?: number;
+  /**
+   * Opt-in al efecto de presión legacy (cursor pointer + scale 0.98
+   * + boost de profundidad en mousedown). Default false = estático.
+   */
+  pressable?: boolean;
+  /** Modo debug: muestra el displacement map en lugar del vidrio. */
+  debug?: boolean;
+  /** Padding interno del slot (mapea a --glass-padding). */
+  padding?: string;
+  /** Clases extra para el elemento <liquid-glass>. */
+  class?: string;
+  /** Estilos inline extra para el elemento <liquid-glass>. */
+  style?: string;
+}
+
+const {
+  radius = 16,
+  depth = 30,
+  blur = 5,
+  strength = 100,
+  chromaticAberration = 0,
+  backgroundColor = "rgba(255,255,255,0.05)",
+  width,
+  height,
+  autoSize = true,
+  minWidth,
+  minHeight,
+  pressable = false,
+  debug = false,
+  padding,
+  class: className = "",
+  style = "",
+} = Astro.props;
+
+const paddingStyle = padding ? `--glass-padding: ${padding};` : "";
+const mergedStyle = [paddingStyle, style].filter(Boolean).join(" ");
+---
+
+<script is:inline src="/scripts/displacement-utils.js"></script>
+<script is:inline src="/scripts/liquid-glass.js"></script>
+
+<liquid-glass
+  radius={radius}
+  depth={depth}
+  blur={blur}
+  strength={strength}
+  chromatic-aberration={chromaticAberration}
+  background-color={backgroundColor}
+  width={width}
+  height={height}
+  auto-size={autoSize || undefined}
+  min-width={minWidth}
+  min-height={minHeight}
+  pressable={pressable || undefined}
+  debug={debug ? "true" : undefined}
+  class={className || undefined}
+  style={mergedStyle || undefined}
+>
+  <slot />
+</liquid-glass>

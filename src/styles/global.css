@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+:root {
+  color-scheme: dark;
+}
+
+html {
+  background-color: #0a0a0a;
+}
+
 @keyframes wave {
   0% { background-position: 0% 50%; }
   50% { background-position: 100% 50%; }
@@ -10,4 +18,19 @@
   background: linear-gradient(37deg, #0a0a0a, #1a1b4b, #0f172a, #0a0a0a);
   background-size: 400% 400%;
   animation: wave 15s ease infinite;
+}
+
+/* Permanent geometric background overlay rendered above the base
+ * gradient on every page. pointer-events: none + z-index 0 keeps
+ * all interactive content (incl. <LiquidGlass>) clickable and above it. */
+.bg-geo-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: url("/fondo.png");
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
 }
