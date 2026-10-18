@@ -134,12 +134,14 @@ const ghostBtn =
       syncMyServices,
       listMyServices,
       updateMyService,
+      inactivateService,
       toggleServiceActive,
       type Service,
     } from "../../services/services";
     import { createCategory, listCategories } from "../../services/categories";
     import { currentToken, currentUser, isProvider } from "../../services/storage";
-    import { getOnboardingStatus } from "../../services/profile";
+    import { getOnboardingStatus, hydrateProviderProfile } from "../../services/profile";
+    import { apiErrorMessage, ApiError } from "../../services/api";
     import {
       showFormError,
       clearFormError,
@@ -222,7 +224,12 @@ const ghostBtn =
           const badge = s.activo
             ? '<span class="text-emerald-400 text-sm font-medium px-2 py-1 rounded-full bg-emerald-400/10">Active</span>'
             : '<span class="text-red-400 text-sm font-medium px-2 py-1 rounded-full bg-red-400/10">Inactive</span>';
-          const toggleLabel = s.activo ? "Inactivate" : "Activate";
+          // HU-11 is one-way: PATCH /inactivate exists, re-activation does not.
+          // Render a disabled control rather than an "Activate" button that
+          // would only flip local state and revert on reload.
+          const toggleHtml = s.activo
+            ? `<button class="toggle-btn text-sm px-3 py-1 rounded-full border transition-all text-red-300 border-red-400/30 hover:bg-red-400/10 disabled:opacity-40 disabled:cursor-not-allowed" data-id="${s.id}">Inactivate</button>`
+            : `<button class="text-sm px-3 py-1 rounded-full border border-white/10 text-white/40 opacity-50 cursor-not-allowed" disabled title="The API exposes no re-activation endpoint, so an inactivated service cannot be restored.">Activate</button>`;
           return `
             <tr class="border-b border-white/5 hover:bg-white/5 transition-colors">
               <td class="py-3 px-4">
@@ -234,11 +241,7 @@ const ghostBtn =
               <td class="py-3 px-4">${badge}</td>
               <td class="py-3 px-4 text-right whitespace-nowrap">
                 <button class="edit-btn text-sm text-white/60 hover:text-white px-3 py-1 rounded-full border border-white/10 hover:bg-white/10 transition-all" data-id="${s.id}">Edit</button>
-                <button class="toggle-btn text-sm px-3 py-1 rounded-full border transition-all ${
-                  s.activo
-                    ? "text-red-300 border-red-400/30 hover:bg-red-400/10"
-                    : "text-emerald-300 border-emerald-400/30 hover:bg-emerald-400/10"
-                }" data-id="${s.id}">${toggleLabel}</button>
+                ${toggleHtml}
               </td>
             </tr>
           `;
@@ -377,7 +380,7 @@ const ghostBtn =
 
     /* --------------------------- HU-11 toggle -------------------------- */
 
-    tbody.addEventListener("click", (e) => {
+    tbody.addEventListener("click", async (e) => {
       const target = e.target as HTMLElement;
 
       const editBtn = target.closest(".edit-btn") as HTMLElement | null;
@@ -390,20 +393,36 @@ const ghostBtn =
       const toggleBtn = target.closest(".toggle-btn") as HTMLElement | null;
       if (toggleBtn) {
         const id = Number(toggleBtn.getAttribute("data-id"));
+        const name =
+          toggleBtn.closest("tr")?.querySelector("p")?.textContent || "Service";
+
+        toggleBtn.disabled = true;
+
         try {
-          const updated = toggleServiceActive(id);
+          // HU-11 — real one-way inactivation.
+          const updated = await inactivateService(id, token!);
           showMessage(
             "success",
-            updated.activo
-              ? `"${updated.nombre}" is active again and visible in the catalog.`
-              : `"${updated.nombre}" was inactivated and is now hidden from the catalog.`
+            `"${updated.nombre || name}" was inactivated and is now hidden from the catalog.`
           );
-          renderServices();
         } catch (err) {
-          showMessage(
-            "error",
-            err instanceof Error ? err.message : "Could not change the service status"
-          );
+          if (err instanceof ApiError && err.status === 0) {
+            // API unreachable: fall back to the local overlay so the page is
+            // still demoable. Real rejections are surfaced below.
+            const updated = toggleServiceActive(id);
+            showMessage(
+              "success",
+              `"${updated.nombre}" was inactivated (saved offline).`
+            );
+          } else {
+            showMessage(
+              "error",
+              apiErrorMessage(err, "Could not change the service status")
+            );
+          }
+        } finally {
+          toggleBtn.disabled = false;
+          renderServices();
         }
       }
     });
@@ -412,12 +431,28 @@ const ghostBtn =
 
     if (!token || !user || !isProvider()) {
       authGuard.classList.remove("hidden");
-    } else if (!getOnboardingStatus().complete) {
-      onboardingGuard.classList.remove("hidden");
     } else {
-      content.classList.remove("hidden");
-
+      /**
+       * The session cache seeded at login carries only id/nombre/correo, so
+       * `getOnboardingStatus()` reports "incomplete" until GET /api/users/me
+       * has landed and `applyProfileResponse()` has written the provider
+       * fields. Without this hydration a provider opening Services in a fresh
+       * browser is wrongly sent back to onboarding despite a complete profile.
+       */
       void (async () => {
+        try {
+          await hydrateProviderProfile(token);
+        } catch {
+          // Offline: fall through and gate on whatever cache exists.
+        }
+
+        if (!getOnboardingStatus().complete) {
+          onboardingGuard.classList.remove("hidden");
+          return;
+        }
+
+        content.classList.remove("hidden");
+
         await syncMyServices(user.id, token!);
         loading.classList.add("hidden");
         renderServices();

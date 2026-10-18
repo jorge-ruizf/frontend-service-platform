@@ -33,6 +33,17 @@ export function hhmmOf(totalMinutes: number): string {
   return `${pad(Math.floor(normalized / 60))}:${pad(normalized % 60)}`;
 }
 
+/**
+ * Backend `LocalTime` serialises as "HH:mm:ss"; `<input type="time">` and our
+ * slot maths want "HH:mm". Idempotent for values already in the short form.
+ */
+export function toHHMM(value?: string | null): string {
+  if (!value) return "";
+  const parts = value.split(":");
+  if (parts.length < 2) return "";
+  return `${parts[0].padStart(2, "0")}:${parts[1].padStart(2, "0")}`;
+}
+
 export function addMinutes(hhmm: string, minutes: number): string {
   return hhmmOf(minutesOf(hhmm) + minutes);
 }

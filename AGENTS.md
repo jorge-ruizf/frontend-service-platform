@@ -57,6 +57,28 @@ Consult these guides before working on related tasks:
 - **Encapsulation:** No cross-module repository imports. All cross-domain operations go through dedicated Lookup Facades.
 - **Database:** Neon PostgreSQL. Do NOT modify schema directly unless verified against live information_schema.
 
+## 📡 Known API Limits (document, don't fake — HU-10/12/13/14)
+These are backend gaps the frontend surfaces honestly instead of faking:
+- **`POST /api/schedules/service/{id}` is a FULL REPLACE** (delete + insert) and is scoped
+  per *service*, not per provider → HU-12 must model **multiple ranges per weekday**
+  (`{ dia, rangos: [{inicio,fin}] }`) plus a service selector. A single window-per-day model
+  silently destroys split shifts (service 6: Mon 08:00–12:00 **and** 14:00–18:00).
+  `agenda.astro` disables "+ Schedule" until the week GET settles for the same reason.
+- **No reservation-status endpoint.** `EstadoReserva` is `ACTIVA|CANCELADA|COMPLETADA`
+  (no `CONFIRMADA`) and `ReservaController` only exposes POST + GET `/provider` → status is
+  rendered **read-only**; no Confirm/Cancel buttons.
+- **No service re-activation endpoint.** Only `PATCH /services/{id}/inactivate` exists → the
+  toggle is one-way and inactive rows show a disabled "Activate" control.
+- **No client-facing availability endpoint.** `GET /api/schedules/service/{id}` and
+  `/api/blocks/provider` return **403** for `CLIENTE` → the HU-10 slot grid falls back to a
+  default weekday window and is labelled *"Indicative only"* in the UI.
+- **`Reserva.fechaInicio` is a `LocalTime`** — reservations carry **no date**, so booked
+  times cannot be drawn on the calendar grid.
+- **`POST /api/reservations` cannot be undone** (no delete/cancel) → the HU-10 E2E test
+  leaves one permanent row per run.
+- Frontmatter consts are **not visible** to a client `<script>`; referencing one throws a
+  runtime `ReferenceError` while `npm run build` still passes green.
+
 ## 🧪 Testing & Verification Protocol
 1. Before committing frontend work, run local build (`npm run build`).
 2. Capture screenshot using Playwright to inspect Glassmorphism contrast and alignment.

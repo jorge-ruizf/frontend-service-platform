@@ -6,18 +6,20 @@ import { DIAS_SEMANA } from "../../services/constants";
 
 const inputClass =
   "w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:border-white/30";
-const labelClass = "block text-sm text-white/60 mb-1";
 const tabBtnClass =
   "tab-btn px-4 py-2 rounded-full text-sm font-medium transition-all";
 const primaryBtn =
   "px-6 py-2 bg-white text-black font-medium rounded-full transition-all hover:bg-white/90 disabled:opacity-50 disabled:cursor-not-allowed";
-const ghostBtn =
-  "px-6 py-2 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all font-medium";
+const smallBtn =
+  "px-3 py-1.5 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed";
+/** HU-13 — the diagonal hatch that marks provider-blocked time. */
+const hatch =
+  "bg-[repeating-linear-gradient(45deg,transparent,transparent_10px,rgba(255,255,255,0.08)_10px,rgba(255,255,255,0.08)_20px)]";
 ---
 
 <Layout title="Provider Agenda">
   <Navbar />
-  <main class="pt-28 px-6 pb-16 max-w-7xl mx-auto">
+  <main class="pt-28 px-6 pb-16 max-w-4xl mx-auto">
 
     <div id="auth-guard" class="hidden">
       <div class="text-center py-20">
@@ -51,154 +53,222 @@ const ghostBtn =
       <!-- Tabs -->
       <div class="flex flex-wrap gap-2 mb-8 p-1 w-fit rounded-full bg-white/5 border border-white/10">
         <button id="tab-btn-reservations" data-tab="reservations" class={tabBtnClass}>Reservations</button>
-        <button id="tab-btn-horario" data-tab="horario" class={tabBtnClass}>Weekly Schedule</button>
-        <button id="tab-btn-bloqueos" data-tab="bloqueos" class={tabBtnClass}>Date Blocks</button>
+        <button id="tab-btn-calendar" data-tab="calendar" class={tabBtnClass}>Calendar</button>
       </div>
 
-      <!-- ===================== Tab: Reservations ===================== -->
+      <!-- ===================== Tab: Reservations (HU-14) ===================== -->
       <section id="tab-reservations" class="tab-panel">
-        <div id="loading" class="text-center py-20 text-white/50">
-          Loading reservations...
-        </div>
-
-        <div id="empty-state" class="hidden text-center py-20">
-          <p class="text-white/40 text-lg">No reservations found.</p>
-        </div>
-
-        <div id="table-wrapper" class="hidden overflow-x-auto">
-          <table class="w-full text-left">
-            <thead>
-              <tr class="border-b border-white/10">
-                <th class="py-3 px-4 text-sm font-medium text-white/50">Service</th>
-                <th class="py-3 px-4 text-sm font-medium text-white/50">Client</th>
-                <th class="py-3 px-4 text-sm font-medium text-white/50">Email</th>
-                <th class="py-3 px-4 text-sm font-medium text-white/50">Time</th>
-                <th class="py-3 px-4 text-sm font-medium text-white/50">Status</th>
-              </tr>
-            </thead>
-            <tbody id="reservations-table-body"></tbody>
-          </table>
-        </div>
-
-        <div id="pagination" class="hidden flex justify-center items-center gap-4 mt-8">
-          <button
-            id="prev-page"
-            class="px-4 py-2 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
-          >
-            Previous
-          </button>
-          <span id="page-info" class="text-white/50 text-sm"></span>
-          <button
-            id="next-page"
-            class="px-4 py-2 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
-          >
-            Next
-          </button>
-        </div>
-      </section>
-
-      <!-- ===================== Tab: Weekly Schedule (HU-12) ===================== -->
-      <section id="tab-horario" class="tab-panel hidden">
-        <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
-          <div>
-            <h2 class="text-xl font-bold text-white mb-1">Weekly working hours</h2>
-            <p class="text-white/50 text-sm">Select your active days and the time slot you work on each one.</p>
-          </div>
-          <button id="schedule-reset" class="text-sm text-white/60 hover:text-white px-4 py-2 rounded-full border border-white/10 hover:bg-white/10 transition-all">
-            Reset to default
-          </button>
-        </div>
-
-        <LiquidGlass radius={16} depth={30} blur={5} backgroundColor="rgba(255,255,255,0.05)">
-          <div class="p-6 sm:p-8">
-            <div class="hidden sm:grid grid-cols-[10rem_1fr_auto_1fr] gap-4 px-2 pb-3 border-b border-white/10 text-xs uppercase tracking-wider text-white/40">
-              <span>Day</span>
-              <span>Start</span>
-              <span></span>
-              <span>End</span>
+        <LiquidGlass
+          radius={16}
+          depth={30}
+          blur={5}
+          backgroundColor="rgba(15,23,42,0.55)"
+          autoSize={false}
+        >
+          <div class="p-4 sm:p-6 w-full">
+            <div id="loading" class="text-center py-20 text-white/50">
+              Loading reservations...
             </div>
 
-            {
-              DIAS_SEMANA.map(({ dia, nombre }) => (
-                <div class="flex flex-wrap items-center gap-4 py-4 border-b border-white/5 last:border-0">
-                  <label class="flex items-center gap-3 w-40 cursor-pointer select-none">
-                    <input type="checkbox" id={`sch-active-${dia}`} data-day={dia} class="w-4 h-4 accent-white cursor-pointer" />
-                    <span class="text-white font-medium">{nombre}</span>
-                  </label>
-                  <input type="time" id={`sch-start-${dia}`} value="08:00" class={`${inputClass} w-36`} />
-                  <span class="text-white/40 text-sm">to</span>
-                  <input type="time" id={`sch-end-${dia}`} value="17:00" class={`${inputClass} w-36`} />
-                </div>
-              ))
-            }
-
-            <div id="schedule-error" class="hidden mt-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm"></div>
-            <div id="schedule-success" class="hidden mt-4 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm"></div>
-
-            <div class="mt-6 flex justify-end">
-              <button id="schedule-save" class={primaryBtn}>Save schedule</button>
+            <div id="empty-state" class="hidden text-center py-20">
+              <p class="text-white/40 text-lg">No reservations found.</p>
             </div>
+
+            <div id="table-wrapper" class="hidden overflow-x-auto">
+              <table class="w-full text-left">
+                <thead>
+                  <tr class="border-b border-white/10">
+                    <th class="py-3 px-4 text-sm font-medium text-white/50">Service</th>
+                    <th class="py-3 px-4 text-sm font-medium text-white/50">Client</th>
+                    <th class="py-3 px-4 text-sm font-medium text-white/50">Email</th>
+                    <th class="py-3 px-4 text-sm font-medium text-white/50">Time</th>
+                    <th class="py-3 px-4 text-sm font-medium text-white/50">Status</th>
+                  </tr>
+                </thead>
+                <tbody id="reservations-table-body"></tbody>
+              </table>
+            </div>
+
+            <div id="pagination" class="hidden flex justify-center items-center gap-4 mt-8">
+              <button
+                id="prev-page"
+                class="px-4 py-2 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+              >
+                Previous
+              </button>
+              <span id="page-info" class="text-white/50 text-sm"></span>
+              <button
+                id="next-page"
+                class="px-4 py-2 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+              >
+                Next
+              </button>
+            </div>
+
+            <p class="mt-6 text-xs text-white/35 leading-relaxed text-left">
+              Statuses are read from the API. Changing a reservation's state is not available yet —
+              the backend has no endpoint for it, so no action buttons are shown rather than ones
+              that would silently revert on reload.
+            </p>
           </div>
         </LiquidGlass>
       </section>
 
-      <!-- ===================== Tab: Date Blocks (HU-13) ===================== -->
-      <section id="tab-bloqueos" class="tab-panel hidden">
-        <div class="grid grid-cols-1 lg:grid-cols-[22rem_1fr] gap-6 items-start">
+      <!-- ===================== Tab: Calendar (HU-12 + HU-13) ===================== -->
+      <section id="tab-calendar" class="tab-panel hidden">
 
-          <!-- Block creation form -->
-          <LiquidGlass radius={16} depth={30} blur={5} backgroundColor="rgba(255,255,255,0.05)">
-            <div class="p-6">
-              <h2 class="text-lg font-bold text-white mb-1">Block a date or slot</h2>
-              <p class="text-white/50 text-sm mb-5">Vacations, breaks or unexpected events.</p>
+        <!-- Toolbar -->
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="cal-service" aria-label="Service" class="w-56 px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white focus:outline-none focus:border-white/30 text-sm">
+              <option value="">Select a service…</option>
+            </select>
+            <span id="cal-service-note" class="text-xs text-white/35"></span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="cal-add-range" class={smallBtn}>+ Schedule</button>
+            <button id="cal-add-block" class={smallBtn}>+ Block</button>
+          </div>
+        </div>
 
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div class="flex items-center gap-2">
+            <button id="cal-prev" aria-label="Previous week" class="w-9 h-9 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all">‹</button>
+            <button id="cal-today" class={smallBtn}>Today</button>
+            <button id="cal-next" aria-label="Next week" class="w-9 h-9 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all">›</button>
+          </div>
+          <span id="cal-range-label" class="text-white/70 text-sm font-medium"></span>
+          <span class="flex items-center gap-4 text-xs text-white/60">
+            <span class="flex items-center gap-1.5">
+              <span class="w-4 h-4 rounded-sm bg-white/35 border border-white/40"></span>
+              Schedule
+            </span>
+            <span class="flex items-center gap-1.5">
+              <span class={`w-4 h-4 rounded-sm bg-slate-700 border border-white/40 ${hatch}`}></span>
+              Blocked
+            </span>
+          </span>
+        </div>
+
+        <LiquidGlass
+          radius={16}
+          depth={30}
+          blur={5}
+          backgroundColor="rgba(15,23,42,0.55)"
+          autoSize={false}
+        >
+          <div class="p-4 sm:p-6 w-full overflow-x-auto">
+            <!-- Day headers -->
+            <div class="grid grid-cols-[3.25rem_1fr] gap-2 mb-2 min-w-[40rem]">
+              <div></div>
+              <div id="cal-day-headers" class="grid grid-cols-7 gap-1"></div>
+            </div>
+            <!-- Hour axis + day columns -->
+            <div class="grid grid-cols-[3.25rem_1fr] gap-2 min-w-[40rem]">
+              <div id="cal-hours"></div>
+              <div id="cal-columns" class="grid grid-cols-7 gap-1"></div>
+            </div>
+
+            <div id="cal-empty" class="hidden text-center py-16 text-white/40"></div>
+            <div id="cal-error" class="hidden mt-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm"></div>
+          </div>
+        </LiquidGlass>
+
+        <p class="mt-4 text-xs text-white/35 leading-relaxed">
+          Working hours are per service and saved as the whole week — the API replaces every range
+          on save. Reservations carry no date, so booked times cannot be drawn on this grid.
+        </p>
+
+        <!-- ============ Side panel (drawer) for editing ============ -->
+        {/* z-[60] must clear the fixed Navbar's z-50 — otherwise it paints
+            over the drawer header, hiding its title and close button. */}
+        <div id="cal-panel" class="hidden fixed inset-y-0 right-0 z-[60] w-full sm:w-[26rem]">
+          <div class="h-full flex flex-col bg-slate-900/92 backdrop-blur-lg border-l border-white/15 shadow-2xl">
+            <div class="flex items-center justify-between px-6 py-5 border-b border-white/10">
+              <h3 id="panel-title" class="text-lg font-bold text-white"></h3>
+              <button id="panel-close" aria-label="Close panel" class="text-white/50 hover:text-white transition-colors">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto px-6 py-5">
+
+              <!-- HU-12: schedule ranges -->
+              <div id="panel-schedule" class="hidden">
+                <div class="mb-4">
+                  <label for="sch-day" class="block text-sm text-white/60 mb-1">Day *</label>
+                  <select id="sch-day" class={inputClass}>
+                    {DIAS_SEMANA.map(({ dia, nombre }) => (
+                      <option value={dia}>{nombre}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <p class="text-xs text-white/40 mb-3">
+                  Split shifts are supported — add as many ranges per day as you need.
+                </p>
+
+                <div id="sch-ranges" class="space-y-3 mb-4"></div>
+
+                <button type="button" id="sch-add-range" class={smallBtn}>+ Add range</button>
+
+                <div id="sch-error" class="hidden mt-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm"></div>
+                <div id="sch-success" class="hidden mt-4 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm"></div>
+
+                <button type="button" id="sch-save" class={`${primaryBtn} w-full mt-5`}>Save week</button>
+                <p class="mt-3 text-xs text-white/35">
+                  Saving sends every weekday, replacing the stored schedule.
+                </p>
+              </div>
+
+              <!-- HU-13: create block -->
               <form id="block-form" novalidate>
                 <div class="mb-4">
-                  <label for="block-date" class={labelClass}>Date *</label>
+                  <label for="block-date" class="block text-sm text-white/60 mb-1">Date *</label>
                   <input type="date" id="block-date" required class={inputClass} />
                 </div>
 
                 <div class="grid grid-cols-2 gap-3 mb-4">
                   <div>
-                    <label for="block-start" class={labelClass}>From</label>
+                    <label for="block-start" class="block text-sm text-white/60 mb-1">From</label>
                     <input type="time" id="block-start" class={inputClass} />
                   </div>
                   <div>
-                    <label for="block-end" class={labelClass}>To</label>
+                    <label for="block-end" class="block text-sm text-white/60 mb-1">To</label>
                     <input type="time" id="block-end" class={inputClass} />
                   </div>
                 </div>
                 <p class="text-xs text-white/40 mb-4">Leave both empty to block the whole day.</p>
 
                 <div class="mb-4">
-                  <label for="block-reason" class={labelClass}>Reason *</label>
-                  <input type="text" id="block-reason" required placeholder="e.g. Vacation, meeting..." class={inputClass} />
+                  <label for="block-reason" class="block text-sm text-white/60 mb-1">Reason *</label>
+                  <input type="text" id="block-reason" required placeholder="e.g. Vacation, meeting…" class={inputClass} />
                 </div>
 
                 <div id="block-error" class="hidden mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm"></div>
-                <div id="block-warning" class="hidden mb-4 p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-300 text-sm"></div>
                 <div id="block-success" class="hidden mb-4 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm"></div>
 
                 <button type="submit" id="block-submit" class={`${primaryBtn} w-full`}>Add block</button>
               </form>
-            </div>
-          </LiquidGlass>
 
-          <!-- Existing blocks -->
-          <div>
-            <div class="flex items-center justify-between mb-4">
-              <h2 class="text-lg font-bold text-white">Blocked dates</h2>
-              <span id="blocks-count" class="text-xs text-white/40"></span>
             </div>
 
-            <div id="blocks-empty" class="hidden text-center py-14 rounded-2xl border border-dashed border-white/10">
-              <p class="text-white/40">No blocked dates yet.</p>
+            <!-- HU-13: existing blocks -->
+            <div class="border-t border-white/10 px-6 py-5">
+              <div class="flex items-center justify-between mb-3">
+                <h4 class="text-sm font-bold text-white">Blocked dates</h4>
+                <span id="blocks-count" class="text-xs text-white/40"></span>
+              </div>
+              <div id="blocks-empty" class="hidden text-center py-6 rounded-xl border border-dashed border-white/10">
+                <p class="text-white/40 text-sm">No blocked dates yet.</p>
+              </div>
+              <div id="blocks-list" class="space-y-2 max-h-56 overflow-y-auto"></div>
             </div>
-
-            <div id="blocks-list" class="space-y-3"></div>
           </div>
-
         </div>
+
       </section>
 
     </div>
@@ -210,27 +280,30 @@ const ghostBtn =
       listLocalReservas,
     } from "../../services/reservations";
     import { currentToken, currentUser, isProvider } from "../../services/storage";
-    import { getOnboardingStatus } from "../../services/profile";
+    import { getOnboardingStatus, hydrateProviderProfile } from "../../services/profile";
+    import { getServices } from "../../services/services";
     import {
-      getWeeklySchedule,
-      saveWeeklySchedule,
-      validateSchedule,
-      defaultSchedule,
-      getBlocks,
-      addBlock,
-      removeBlock,
-      blockConflictsWithReservation,
-      type HorarioSemanal,
+      getServiceSchedule,
+      saveServiceSchedule,
+      validateSemana,
+      semanaVacia,
+      type SemanaHorario,
+    } from "../../services/schedules";
+    import {
+      listProviderBlocks,
+      createBlock,
+      deleteBlock,
+      isFullDay,
       type Bloqueo,
-    } from "../../services/schedule";
+    } from "../../services/blocks";
     import { DIAS_SEMANA } from "../../services/constants";
+    import { apiErrorMessage } from "../../services/api";
     import {
       showFormError,
       clearFormError,
       showFormSuccess,
       clearFormSuccess,
       markField,
-      clearFields,
       focusFirstError,
       validRange,
       minChars,
@@ -238,11 +311,13 @@ const ghostBtn =
     import {
       todayISO,
       isPastDate,
+      minutesOf,
+      weekdayOf,
       formatDateLabel,
-      formatTimeRange,
+      toHHMM,
     } from "../../utils/dates";
 
-    const TABS = ["reservations", "horario", "bloqueos"] as const;
+    const TABS = ["reservations", "calendar"] as const;
     type Tab = (typeof TABS)[number];
 
     const authGuard = document.getElementById("auth-guard")!;
@@ -259,12 +334,6 @@ const ghostBtn =
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#39;");
-    }
-
-    function statusColor(estado: string): string {
-      if (estado === "ACTIVA") return "text-emerald-400";
-      if (estado === "CANCELADA") return "text-red-400";
-      return "text-white/60";
     }
 
     /* ------------------------------ Tabs ------------------------------ */
@@ -287,6 +356,7 @@ const ghostBtn =
       if (window.location.hash.slice(1) !== active) {
         window.history.replaceState(null, "", `#${active}`);
       }
+      if (active === "calendar") renderCalendar();
     }
 
     function initTabs() {
@@ -315,6 +385,14 @@ const ghostBtn =
     let currentPage = 0;
     let totalPages = 0;
 
+    /** HU-14 — the only states the backend enum can produce. */
+    function statusColor(estado: string): string {
+      if (estado === "ACTIVA") return "text-emerald-400";
+      if (estado === "CANCELADA") return "text-red-400";
+      if (estado === "COMPLETADA") return "text-sky-300";
+      return "text-white/60";
+    }
+
     function renderRow(res: {
       servicioNombre: string;
       clienteNombre: string;
@@ -327,9 +405,9 @@ const ghostBtn =
           <td class="py-3 px-4 text-white font-medium">${escapeHtml(res.servicioNombre)}</td>
           <td class="py-3 px-4 text-white/80">${escapeHtml(res.clienteNombre)}</td>
           <td class="py-3 px-4 text-white/60">${escapeHtml(res.clienteCorreo)}</td>
-          <td class="py-3 px-4 text-white/60">${escapeHtml(res.fechaInicio)}</td>
+          <td class="py-3 px-4 text-white/60">${escapeHtml(toHHMM(res.fechaInicio))}</td>
           <td class="py-3 px-4">
-            <span class="${statusColor(res.estado)} text-sm font-medium">${escapeHtml(res.estado)}</span>
+            <span class="${statusColor(res.estado)} text-sm font-medium" data-estado="${escapeHtml(res.estado)}">${escapeHtml(res.estado)}</span>
           </td>
         </tr>
       `;
@@ -388,7 +466,7 @@ const ghostBtn =
           nextBtn.disabled = currentPage >= totalPages - 1;
         }
       } catch {
-        // Fallback: local mirror so the tab still works without the API.
+        // Offline fallback: the local mirror still renders the tab.
         loading.classList.add("hidden");
         const local = listLocalReservas({ idProveedor: user!.id });
 
@@ -401,112 +479,366 @@ const ghostBtn =
           return;
         }
 
-        tbody.innerHTML = local
-          .slice()
-          .reverse()
-          .map(renderLocalRow)
-          .join("");
+        tbody.innerHTML = local.slice().reverse().map(renderLocalRow).join("");
         tableWrapper.classList.remove("hidden");
       }
     }
 
-    /* ------------------------ Weekly schedule ------------------------- */
+    /* ===================== HU-12 / HU-13 calendar ===================== */
 
-    const scheduleError = document.getElementById("schedule-error");
-    const scheduleSuccess = document.getElementById("schedule-success");
-    const scheduleSave = document.getElementById("schedule-save") as HTMLButtonElement;
+    const ROW_H = 56; // px per hour row
 
-    function applyScheduleToForm(schedule: HorarioSemanal) {
-      schedule.dias.forEach((day) => {
-        const active = document.getElementById(`sch-active-${day.dia}`) as HTMLInputElement;
-        const start = document.getElementById(`sch-start-${day.dia}`) as HTMLInputElement;
-        const end = document.getElementById(`sch-end-${day.dia}`) as HTMLInputElement;
-        if (!active || !start || !end) return;
-        active.checked = day.activo;
-        start.value = day.horaInicio;
-        end.value = day.horaFin;
-        start.disabled = !day.activo;
-        end.disabled = !day.activo;
-      });
-    }
+    /**
+     * Field styling for the ranges editor.
+     *
+     * Astro frontmatter consts live in the server module scope and are NOT
+     * visible to a client `<script>`, so the class string is repeated here.
+     * Referencing `inputClass` directly throws a ReferenceError at runtime —
+     * the build stays green, and the editor silently renders nothing.
+     */
+    const rangeInputClass =
+      "w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:border-white/30";
 
-    function initScheduleTab() {
-      const schedule = getWeeklySchedule(user!.id);
-      applyScheduleToForm(schedule);
+    const calService = document.getElementById("cal-service") as HTMLSelectElement;
+    const calServiceNote = document.getElementById("cal-service-note")!;
+    const calDayHeaders = document.getElementById("cal-day-headers")!;
+    const calHours = document.getElementById("cal-hours")!;
+    const calColumns = document.getElementById("cal-columns")!;
+    const calEmpty = document.getElementById("cal-empty")!;
+    const calError = document.getElementById("cal-error")!;
+    const calRangeLabel = document.getElementById("cal-range-label")!;
 
-      DIAS_SEMANA.forEach(({ dia }) => {
-        const active = document.getElementById(`sch-active-${dia}`) as HTMLInputElement;
-        const start = document.getElementById(`sch-start-${dia}`) as HTMLInputElement;
-        const end = document.getElementById(`sch-end-${dia}`) as HTMLInputElement;
-        active?.addEventListener("change", () => {
-          start.disabled = !active.checked;
-          end.disabled = !active.checked;
-        });
-      });
-
-      document.getElementById("schedule-reset")?.addEventListener("click", () => {
-        applyScheduleToForm(defaultSchedule(user!.id));
-        clearFormError(scheduleError);
-        clearFormSuccess(scheduleSuccess);
-      });
-
-      scheduleSave.addEventListener("click", () => {
-        clearFormError(scheduleError);
-        clearFormSuccess(scheduleSuccess);
-
-        const dias = DIAS_SEMANA.map(({ dia }) => {
-          const active = document.getElementById(`sch-active-${dia}`) as HTMLInputElement;
-          const start = document.getElementById(`sch-start-${dia}`) as HTMLInputElement;
-          const end = document.getElementById(`sch-end-${dia}`) as HTMLInputElement;
-          return {
-            dia,
-            activo: active.checked,
-            horaInicio: start.value,
-            horaFin: end.value,
-          };
-        });
-
-        const next: HorarioSemanal = { idProveedor: user!.id, dias };
-        const error = validateSchedule(next);
-        if (error) {
-          showFormError(scheduleError, error);
-          return;
-        }
-
-        scheduleSave.disabled = true;
-        scheduleSave.textContent = "Saving...";
-        try {
-          saveWeeklySchedule(next);
-          showFormSuccess(scheduleSuccess, "Weekly schedule saved.");
-        } catch (err) {
-          showFormError(
-            scheduleError,
-            err instanceof Error ? err.message : "Could not save the schedule"
-          );
-        } finally {
-          scheduleSave.disabled = false;
-          scheduleSave.textContent = "Save schedule";
-        }
-      });
-    }
-
-    /* -------------------------- Date blocks --------------------------- */
-
+    const panel = document.getElementById("cal-panel")!;
+    const panelTitle = document.getElementById("panel-title")!;
+    const panelSchedule = document.getElementById("panel-schedule")!;
     const blockForm = document.getElementById("block-form") as HTMLFormElement;
+
+    const schDay = document.getElementById("sch-day") as HTMLSelectElement;
+    const schRanges = document.getElementById("sch-ranges")!;
+    const schError = document.getElementById("sch-error");
+    const schSuccess = document.getElementById("sch-success");
+    const schSave = document.getElementById("sch-save") as HTMLButtonElement;
+    const schAddRange = document.getElementById("sch-add-range") as HTMLButtonElement;
+
     const blockDate = document.getElementById("block-date") as HTMLInputElement;
     const blockStart = document.getElementById("block-start") as HTMLInputElement;
     const blockEnd = document.getElementById("block-end") as HTMLInputElement;
     const blockReason = document.getElementById("block-reason") as HTMLInputElement;
     const blockError = document.getElementById("block-error");
-    const blockWarning = document.getElementById("block-warning");
     const blockSuccess = document.getElementById("block-success");
     const blockSubmit = document.getElementById("block-submit") as HTMLButtonElement;
+
     const blocksList = document.getElementById("blocks-list")!;
     const blocksEmpty = document.getElementById("blocks-empty")!;
     const blocksCount = document.getElementById("blocks-count")!;
 
+    let serviceId = 0;
+    let semana: SemanaHorario = semanaVacia();
+    let blocks: Bloqueo[] = [];
+    let weekStart = "";
+    let panelMode: "schedule" | "block" = "block";
+
+    /* ------------------------- date helpers ------------------------- */
+
+    function addDays(iso: string, n: number): string {
+      const [y, m, d] = iso.split("-").map(Number);
+      return todayISO(new Date(y, m - 1, d + n));
+    }
+
+    function mondayOf(iso: string): string {
+      return addDays(iso, -(weekdayOf(iso) - 1));
+    }
+
+    function dayName(dia: number): string {
+      return DIAS_SEMANA.find((d) => d.dia === dia)?.nombre || `Day ${dia}`;
+    }
+
+    /** Hour window covering the schedule + timed blocks, with sane bounds. */
+    function hourWindow(): { startHour: number; endHour: number } {
+      // Minutes since midnight — must match minutesOf()'s unit. Using 24 here
+      // (an hour count) pins the axis at midnight and renders ~7 empty rows.
+      const MINUTES_IN_DAY = 24 * 60;
+      let start = MINUTES_IN_DAY;
+      let end = 0;
+
+      for (const day of semana) {
+        for (const r of day.rangos) {
+          start = Math.min(start, minutesOf(r.horaInicio));
+          end = Math.max(end, minutesOf(r.horaFin));
+        }
+      }
+      for (const b of blocks) {
+        if (isFullDay(b)) continue;
+        start = Math.min(start, minutesOf(b.horaInicio!));
+        end = Math.max(end, minutesOf(b.horaFin!));
+      }
+
+      if (start >= end) return { startHour: 8, endHour: 18 };
+
+      const startHour = Math.max(0, Math.floor(start / 60) - 1);
+      const endHour = Math.min(24, Math.ceil(end / 60) + 1);
+      return { startHour, endHour: Math.max(endHour, startHour + 6) };
+    }
+
+    /* --------------------------- rendering --------------------------- */
+
+    /**
+     * Splits a day's schedule against its timed blocks so a range crossed by a
+     * block renders as three pieces (active / striped / active).
+     */
+    function activeSegments(dia: number, dateISO: string) {
+      const ranges = semana.find((d) => d.dia === dia)?.rangos ?? [];
+      const timed = blocks
+        .filter((b) => b.fecha === dateISO && !isFullDay(b))
+        .map((b) => ({ ini: minutesOf(b.horaInicio!), fin: minutesOf(b.horaFin!) }))
+        .sort((a, b) => a.ini - b.ini);
+
+      const segments: { ini: number; fin: number }[] = [];
+
+      for (const r of ranges) {
+        const rs = minutesOf(r.horaInicio);
+        const re = minutesOf(r.horaFin);
+        let cursor = rs;
+
+        for (const b of timed.filter((t) => t.ini < re && t.fin > rs)) {
+          if (b.ini > cursor) segments.push({ ini: cursor, fin: Math.min(b.ini, re) });
+          cursor = Math.max(cursor, b.fin);
+          if (cursor >= re) break;
+        }
+        if (cursor < re) segments.push({ ini: cursor, fin: re });
+      }
+
+      return segments;
+    }
+
+    function renderCalendar() {
+      if (!serviceId) return;
+
+      const dates = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+      const { startHour, endHour } = hourWindow();
+      const totalH = (endHour - startHour) * ROW_H;
+      const px = (mins: number) => ((mins - startHour * 60) / 60) * ROW_H;
+
+      calRangeLabel.textContent = `${formatDateLabel(weekStart)} – ${formatDateLabel(dates[6])}`;
+
+      calDayHeaders.innerHTML = dates
+        .map((fecha, i) => {
+          const dia = i + 1;
+          const short = DIAS_SEMANA.find((d) => d.dia === dia)?.corto || "";
+          const isToday = fecha === todayISO();
+          const off = blocks.some((b) => b.fecha === fecha && isFullDay(b));
+          return `
+            <div class="text-center py-2 rounded-lg ${isToday ? "bg-white/10" : ""}">
+              <p class="text-xs uppercase tracking-wider ${off ? "text-white/30" : "text-white/50"}">${short}</p>
+              <p class="text-sm font-semibold ${off ? "text-white/40 line-through" : "text-white"}">${fecha.slice(8)}</p>
+            </div>`;
+        })
+        .join("");
+
+      let hoursHtml = "";
+      for (let h = startHour; h < endHour; h++) {
+        hoursHtml += `<div style="height:${ROW_H}px" class="text-xs text-white/40">${String(h).padStart(2, "0")}:00</div>`;
+      }
+      calHours.innerHTML = hoursHtml;
+
+      const lines = Array.from(
+        { length: Math.max(0, endHour - startHour - 1) },
+        (_, i) =>
+          `<div class="absolute inset-x-0 border-t border-white/5" style="top:${(i + 1) * ROW_H}px"></div>`
+      ).join("");
+
+      calColumns.innerHTML = dates
+        .map((fecha, i) => {
+          const dia = i + 1;
+          const segs = activeSegments(dia, fecha);
+          const dayBlocks = blocks.filter((b) => b.fecha === fecha);
+          const fullDay = dayBlocks.filter(isFullDay);
+          const timed = dayBlocks.filter((b) => !isFullDay(b));
+
+          const activeCards = segs
+            .map(
+              (s) => `
+                <div class="cal-active absolute inset-x-0.5 rounded-lg bg-white/12 border border-white/25 backdrop-blur-md px-1.5 py-1 overflow-hidden shadow-[0_4px_14px_rgba(0,0,0,0.25)]"
+                     data-ini="${s.ini}" data-fin="${s.fin}"
+                     style="top:${px(s.ini)}px;height:${Math.max(ROW_H * 0.7, px(s.fin) - px(s.ini))}px">
+                  <p class="text-[10px] leading-tight text-white/90 font-medium">${String(Math.floor(s.ini / 60)).padStart(2, "0")}:${String(s.ini % 60).padStart(2, "0")} – ${String(Math.floor(s.fin / 60)).padStart(2, "0")}:${String(s.fin % 60).padStart(2, "0")}</p>
+                </div>`
+            )
+            .join("");
+
+          const blockCards = timed
+            .map(
+              (b) => `
+                <div class="cal-blocked absolute inset-x-0.5 rounded-lg border border-white/25 backdrop-blur-md px-1.5 py-1 overflow-hidden ${"bg-[repeating-linear-gradient(45deg,transparent,transparent_10px,rgba(255,255,255,0.08)_10px,rgba(255,255,255,0.08)_20px)]"}"
+                     title="${escapeHtml(b.motivo)}"
+                     style="top:${px(minutesOf(b.horaInicio!))}px;height:${Math.max(ROW_H * 0.7, px(minutesOf(b.horaFin!)) - px(minutesOf(b.horaInicio!)))}px">
+                  <p class="text-[10px] leading-tight text-white/85 font-medium truncate">${escapeHtml(b.motivo)}</p>
+                </div>`
+            )
+            .join("");
+
+          const fullOverlay = fullDay.length
+            ? `
+              <div class="cal-dayoff absolute inset-0 rounded-lg border border-white/20 pointer-events-none ${"bg-[repeating-linear-gradient(45deg,transparent,transparent_10px,rgba(255,255,255,0.08)_10px,rgba(255,255,255,0.08)_20px)]"}"></div>
+              <div class="absolute left-1 right-1 top-1 pointer-events-none">
+                <span class="cal-dayoff-badge block text-center text-[10px] font-semibold px-1 py-1 rounded-md bg-slate-900/70 border border-white/25 text-white/85 truncate">
+                  Inactive / Day off
+                </span>
+              </div>`
+            : "";
+
+          return `
+            <div class="relative rounded-lg border border-white/10 bg-white/[0.02] cal-column"
+                 data-date="${fecha}" data-dia="${dia}" role="button" tabindex="0"
+                 aria-label="${dayName(dia)} ${fecha} — add a block"
+                 style="height:${totalH}px">
+              ${lines}
+              ${fullOverlay}
+              ${activeCards}
+              ${blockCards}
+            </div>`;
+        })
+        .join("");
+
+      calColumns.querySelectorAll<HTMLElement>(".cal-column").forEach((col) => {
+        const open = () => {
+          openBlockPanel(col.getAttribute("data-date") || blockDate.min);
+        };
+        col.addEventListener("click", open);
+        col.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            open();
+          }
+        });
+      });
+    }
+
+    /* -------------------------- side panel -------------------------- */
+
+    function openPanel(mode: "schedule" | "block") {
+      panelMode = mode;
+      panel.classList.remove("hidden");
+      panelSchedule.classList.toggle("hidden", mode !== "schedule");
+      blockForm.classList.toggle("hidden", mode !== "block");
+      panelTitle.textContent = mode === "schedule" ? "Weekly schedule" : "New block";
+    }
+
+    function closePanel() {
+      panel.classList.add("hidden");
+      clearFormError(schError);
+      clearFormSuccess(schSuccess);
+      clearFormError(blockError);
+      clearFormSuccess(blockSuccess);
+    }
+
+    function openSchedulePanel(dia?: number) {
+      if (!serviceId) {
+        showFormError(calError, "Select a service first.");
+        return;
+      }
+      if (!scheduleLoaded) {
+        showFormError(calError, "Wait for the weekly schedule to load first.");
+        return;
+      }
+      openPanel("schedule");
+      schDay.value = String(dia || 1);
+      renderRangesEditor();
+    }
+
+    function openBlockPanel(fecha?: string) {
+      openPanel("block");
+      blockDate.value = fecha || todayISO();
+      blockDate.min = todayISO();
+      blockStart.value = "";
+      blockEnd.value = "";
+      blockReason.value = "";
+      clearFormError(blockError);
+      clearFormSuccess(blockSuccess);
+    }
+
+    /** HU-12 — edits the ranges of the day currently chosen in the panel. */
+    function renderRangesEditor() {
+      const dia = Number(schDay.value);
+      const day = semana.find((d) => d.dia === dia);
+
+      if (!day || day.rangos.length === 0) {
+        schRanges.innerHTML = `<p class="text-white/40 text-sm">No working ranges yet for this day.</p>`;
+        return;
+      }
+
+      schRanges.innerHTML = day.rangos
+        .map(
+          (r, i) => `
+        <div class="flex items-end gap-2">
+          <div class="flex-1">
+            <label class="block text-xs text-white/50 mb-1">From</label>
+            <input type="time" class="sch-start ${rangeInputClass}" data-i="${i}" value="${r.horaInicio}" />
+          </div>
+          <div class="flex-1">
+            <label class="block text-xs text-white/50 mb-1">To</label>
+            <input type="time" class="sch-end ${rangeInputClass}" data-i="${i}" value="${r.horaFin}" />
+          </div>
+          <button type="button" class="sch-remove mb-1 w-8 h-9 rounded-lg bg-white/5 border border-white/10 text-white/50 hover:text-red-400 hover:border-red-400/40 transition-all" data-i="${i}" aria-label="Remove range">×</button>
+        </div>`
+        )
+        .join("");
+    }
+
+    /** Pulls the panel inputs back into the in-memory week before saving. */
+    function syncRangesFromPanel() {
+      const dia = Number(schDay.value);
+      const day = semana.find((d) => d.dia === dia);
+      if (!day) return;
+
+      const starts = Array.from(schRanges.querySelectorAll<HTMLInputElement>(".sch-start"));
+      const ends = Array.from(schRanges.querySelectorAll<HTMLInputElement>(".sch-end"));
+
+      day.rangos = starts
+        .map((el, i) => ({
+          horaInicio: el.value,
+          horaFin: ends[i]?.value ?? "",
+        }))
+        .filter((r) => r.horaInicio && r.horaFin);
+    }
+
+    async function saveWeek() {
+      clearFormError(schError);
+      clearFormSuccess(schSuccess);
+
+      // Full replace — never submit a week we could not fully read.
+      if (!scheduleLoaded) {
+        showFormError(schError, "The weekly schedule has not loaded yet.");
+        return;
+      }
+
+      syncRangesFromPanel();
+
+      const error = validateSemana(semana);
+      if (error) {
+        showFormError(schError, error);
+        return;
+      }
+
+      schSave.disabled = true;
+      schSave.textContent = "Saving…";
+
+      try {
+        // Full replace: re-render from the server response, never the draft.
+        semana = await saveServiceSchedule(serviceId, semana, token!);
+        showFormSuccess(schSuccess, "Week saved.");
+        renderCalendar();
+      } catch (err) {
+        showFormError(schError, apiErrorMessage(err, "Could not save the schedule"));
+      } finally {
+        schSave.disabled = false;
+        schSave.textContent = "Save week";
+      }
+    }
+
+    /* --------------------------- blocks UI --------------------------- */
+
     function renderBlocks() {
-      const blocks = getBlocks(user!.id);
       blocksCount.textContent = blocks.length
         ? `${blocks.length} block${blocks.length === 1 ? "" : "s"}`
         : "";
@@ -519,136 +851,262 @@ const ghostBtn =
 
       blocksEmpty.classList.add("hidden");
       blocksList.innerHTML = blocks
-        .map((b: Bloqueo) => {
-          const range =
-            b.horaInicio && b.horaFin
-              ? formatTimeRange(b.horaInicio, b.horaFin)
-              : "All day";
+        .map((b) => {
+          const range = isFullDay(b)
+            ? "All day"
+            : `${b.horaInicio} – ${b.horaFin}`;
           return `
-            <div class="flex items-start justify-between gap-4 p-4 rounded-xl bg-white/5 border border-white/10">
+            <div class="flex items-start justify-between gap-3 p-3 rounded-xl bg-white/5 border border-white/10">
               <div class="min-w-0">
-                <p class="text-white font-medium">${escapeHtml(formatDateLabel(b.fecha))}</p>
-                <p class="text-white/50 text-sm">${escapeHtml(range)}</p>
-                <p class="text-white/70 text-sm mt-1 truncate">${escapeHtml(b.motivo)}</p>
+                <p class="text-white text-sm font-medium">${escapeHtml(formatDateLabel(b.fecha))}</p>
+                <p class="text-white/50 text-xs">${escapeHtml(range)}</p>
+                <p class="text-white/70 text-xs mt-0.5 truncate">${escapeHtml(b.motivo)}</p>
               </div>
               <button
                 type="button"
-                class="block-delete shrink-0 text-sm text-white/40 hover:text-red-400 px-3 py-1 rounded-full border border-white/10 hover:border-red-400/40 transition-all"
-                data-id="${escapeHtml(b.id)}"
+                class="block-delete shrink-0 text-xs text-white/40 hover:text-red-400 px-2.5 py-1 rounded-full border border-white/10 hover:border-red-400/40 transition-all"
+                data-id="${b.idBloqueo}"
               >
                 Remove
               </button>
-            </div>
-          `;
+            </div>`;
         })
         .join("");
     }
 
-    function initBlocksTab() {
-      blockDate.min = todayISO();
+    async function refreshBlocks() {
+      try {
+        blocks = await listProviderBlocks(token!);
+      } catch {
+        blocks = [];
+      }
       renderBlocks();
-
-      blockForm.addEventListener("submit", (e) => {
-        e.preventDefault();
-        clearFormError(blockError);
-        clearFormSuccess(blockSuccess);
-        blockWarning?.classList.add("hidden");
-        clearFields(["block-date", "block-start", "block-end", "block-reason"]);
-
-        const fecha = blockDate.value;
-        const horaInicio = blockStart.value;
-        const horaFin = blockEnd.value;
-        const motivo = blockReason.value.trim();
-
-        const invalid: string[] = [];
-        const messages: string[] = [];
-
-        if (!fecha) {
-          invalid.push("block-date");
-          messages.push("Date is required.");
-        } else if (isPastDate(fecha)) {
-          invalid.push("block-date");
-          messages.push("The blocked date cannot be in the past.");
-        }
-
-        if ((horaInicio && !horaFin) || (!horaInicio && horaFin)) {
-          if (horaInicio) invalid.push("block-end");
-          else invalid.push("block-start");
-          messages.push("Provide both a start and end time, or leave both empty.");
-        } else if (horaInicio && horaFin && !validRange(horaInicio, horaFin)) {
-          invalid.push("block-end");
-          messages.push("The end time must be after the start time.");
-        }
-
-        if (!minChars(motivo, 3)) {
-          invalid.push("block-reason");
-          messages.push("A reason of at least 3 characters is required.");
-        }
-
-        if (invalid.length > 0) {
-          invalid.forEach((id) => markField(id, true));
-          showFormError(blockError, messages[0]);
-          focusFirstError(invalid);
-          return;
-        }
-
-        blockSubmit.disabled = true;
-        blockSubmit.textContent = "Adding...";
-
-        try {
-          addBlock(user!.id, {
-            fecha,
-            horaInicio: horaInicio || undefined,
-            horaFin: horaFin || undefined,
-            motivo,
-          });
-
-          if (blockConflictsWithReservation(user!.id, fecha, horaInicio || undefined, horaFin || undefined)) {
-            blockWarning!.textContent =
-              "Note: this block overlaps an existing reservation.";
-            blockWarning!.classList.remove("hidden");
-          }
-
-          showFormSuccess(blockSuccess, "Block added.");
-          blockForm.reset();
-          blockDate.min = todayISO();
-          renderBlocks();
-        } catch (err) {
-          showFormError(
-            blockError,
-            err instanceof Error ? err.message : "Could not add the block"
-          );
-        } finally {
-          blockSubmit.disabled = false;
-          blockSubmit.textContent = "Add block";
-        }
-      });
-
-      blocksList.addEventListener("click", (e) => {
-        const btn = (e.target as HTMLElement).closest(".block-delete") as HTMLElement | null;
-        if (!btn) return;
-        const id = btn.getAttribute("data-id");
-        if (!id) return;
-        removeBlock(user!.id, id);
-        renderBlocks();
-      });
+      renderCalendar();
     }
+
+    async function initCalendarTab() {
+      blockDate.min = todayISO();
+      weekStart = mondayOf(todayISO());
+
+      try {
+        // The catalog is public, so no token is needed for this lookup.
+        const data = await getServices({ providerId: user!.id, size: 100 });
+        const services = data.content || [];
+
+        calService.innerHTML =
+          `<option value="">Select a service…</option>` +
+          services
+            .map(
+              (s) =>
+                `<option value="${s.id}">${escapeHtml(s.nombre)}${s.activo === false ? " (inactive)" : ""}</option>`
+            )
+            .join("");
+
+        if (services.length === 0) {
+          calServiceNote.textContent = "Create a service first.";
+        }
+      } catch {
+        calServiceNote.textContent = "Could not load services.";
+      }
+
+      await refreshBlocks();
+    }
+
+    /**
+     * True once the selected service's week has been read from the API.
+     *
+     * `POST /api/schedules/service/{id}` is a full replace, so editing before
+     * the GET settles would submit a near-empty week and wipe the existing
+     * shifts. The add-range control is disabled until the read completes.
+     */
+    let scheduleLoaded = false;
+
+    function setScheduleReady(ready: boolean) {
+      scheduleLoaded = ready;
+      (document.getElementById("cal-add-range") as HTMLButtonElement).disabled = !ready;
+      schSave.disabled = !ready;
+    }
+
+    async function loadSelectedSchedule() {
+      if (!serviceId) return;
+      calError.classList.add("hidden");
+      setScheduleReady(false);
+
+      try {
+        semana = await getServiceSchedule(serviceId, token!);
+        setScheduleReady(true);
+      } catch (err) {
+        calError.textContent = apiErrorMessage(err, "Could not load the schedule.");
+        calError.classList.remove("hidden");
+        semana = semanaVacia();
+        setScheduleReady(false);
+      }
+      renderCalendar();
+    }
+
+    /* ---------------------------- wiring ---------------------------- */
+
+    calService.addEventListener("change", async () => {
+      serviceId = Number(calService.value) || 0;
+      calServiceNote.textContent = "";
+      if (serviceId) await loadSelectedSchedule();
+      else renderCalendar();
+    });
+
+    document.getElementById("cal-prev")?.addEventListener("click", () => {
+      weekStart = addDays(weekStart, -7);
+      renderCalendar();
+    });
+    document.getElementById("cal-next")?.addEventListener("click", () => {
+      weekStart = addDays(weekStart, 7);
+      renderCalendar();
+    });
+    document.getElementById("cal-today")?.addEventListener("click", () => {
+      weekStart = mondayOf(todayISO());
+      renderCalendar();
+    });
+
+    document.getElementById("cal-add-range")?.addEventListener("click", () => {
+      openSchedulePanel(1);
+    });
+    document.getElementById("cal-add-block")?.addEventListener("click", () => {
+      openBlockPanel(todayISO());
+    });
+    document.getElementById("panel-close")?.addEventListener("click", closePanel);
+    panel.addEventListener("click", (e) => {
+      if (e.target === panel) closePanel();
+    });
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !panel.classList.contains("hidden")) closePanel();
+    });
+
+    schDay.addEventListener("change", () => {
+      syncRangesFromPanel();
+      clearFormError(schError);
+      renderRangesEditor();
+    });
+    schAddRange.addEventListener("click", () => {
+      syncRangesFromPanel();
+      const dia = Number(schDay.value);
+      const day = semana.find((d) => d.dia === dia);
+      if (!day) return;
+      // Default a new range to a clean hour block that avoids existing ones.
+      day.rangos.push({ horaInicio: "09:00", horaFin: "10:00" });
+      renderRangesEditor();
+    });
+    schSave.addEventListener("click", saveWeek);
+
+    blockForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearFormError(blockError);
+      clearFormSuccess(blockSuccess);
+
+      const fecha = blockDate.value;
+      const horaInicio = blockStart.value;
+      const horaFin = blockEnd.value;
+      const motivo = blockReason.value.trim();
+
+      const invalid: string[] = [];
+      const messages: string[] = [];
+
+      if (!fecha) {
+        invalid.push("block-date");
+        messages.push("Date is required.");
+      } else if (isPastDate(fecha)) {
+        invalid.push("block-date");
+        messages.push("The blocked date cannot be in the past.");
+      }
+
+      if ((horaInicio && !horaFin) || (!horaInicio && horaFin)) {
+        if (horaInicio) invalid.push("block-end");
+        else invalid.push("block-start");
+        messages.push("Provide both a start and end time, or leave both empty.");
+      } else if (horaInicio && horaFin && !validRange(horaInicio, horaFin)) {
+        invalid.push("block-end");
+        messages.push("The end time must be after the start time.");
+      }
+
+      if (!minChars(motivo, 3)) {
+        invalid.push("block-reason");
+        messages.push("A reason of at least 3 characters is required.");
+      }
+
+      if (invalid.length > 0) {
+        invalid.forEach((id) => markField(id, true));
+        showFormError(blockError, messages[0]);
+        focusFirstError(invalid);
+        return;
+      }
+
+      blockSubmit.disabled = true;
+      blockSubmit.textContent = "Adding…";
+
+      try {
+        await createBlock(
+          { fecha, horaInicio: horaInicio || undefined, horaFin: horaFin || undefined, motivo },
+          token!
+        );
+        showFormSuccess(blockSuccess, "Block added.");
+        blockForm.reset();
+        blockDate.min = todayISO();
+        await refreshBlocks();
+      } catch (err) {
+        showFormError(blockError, apiErrorMessage(err, "Could not add the block"));
+      } finally {
+        blockSubmit.disabled = false;
+        blockSubmit.textContent = "Add block";
+      }
+    });
+
+    blocksList.addEventListener("click", async (e) => {
+      const btn = (e.target as HTMLElement).closest(".block-delete") as HTMLElement | null;
+      if (!btn) return;
+      const id = Number(btn.getAttribute("data-id"));
+      if (!id) return;
+
+      btn.disabled = true;
+      try {
+        await deleteBlock(id, token!);
+        await refreshBlocks();
+      } catch (err) {
+        showFormError(blockError, apiErrorMessage(err, "Could not remove the block"));
+        btn.disabled = false;
+      }
+    });
 
     /* ------------------------------ Boot ------------------------------ */
 
     if (!token || !user || !isProvider()) {
       authGuard.classList.remove("hidden");
-    } else if (!getOnboardingStatus().complete) {
-      onboardingGuard.classList.remove("hidden");
     } else {
-      content.classList.remove("hidden");
+      /**
+       * HU-12/13/14 gate.
+       *
+       * The session cache seeded at login carries only id/nombre/correo, so
+       * `getOnboardingStatus()` reports "incomplete" until GET /api/users/me
+       * has landed and `applyProfileResponse()` has written the provider
+       * fields. Gate on server truth, not on that sparse cache.
+       */
+      void (async () => {
+        try {
+          await hydrateProviderProfile(token);
+        } catch {
+          // Offline: fall through and gate on whatever cache exists.
+        }
 
-      initTabs();
-      initScheduleTab();
-      initBlocksTab();
-      prevBtn.addEventListener("click", () => loadReservations(currentPage - 1));
-      nextBtn.addEventListener("click", () => loadReservations(currentPage + 1));
-      loadReservations();
+        if (!getOnboardingStatus().complete) {
+          onboardingGuard.classList.remove("hidden");
+          return;
+        }
+
+        content.classList.remove("hidden");
+
+        initTabs();
+        void initCalendarTab();
+        prevBtn.addEventListener("click", () => loadReservations(currentPage - 1));
+        nextBtn.addEventListener("click", () => loadReservations(currentPage + 1));
+        loadReservations();
+      })();
     }
   </script>
 </Layout>

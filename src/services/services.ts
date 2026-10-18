@@ -154,6 +154,30 @@ export function toggleServiceActive(id: number): Service {
 }
 
 /**
+ * HU-11 — hides a service from the public catalog via
+ * `PATCH /api/services/{id}/inactivate`.
+ *
+ * ⚠️ This is **one-way**. The backend exposes no re-activation endpoint, so a
+ * service inactivated through the API cannot be restored. The UI must only
+ * offer this on `activo` services and must not render a fake "Activate"
+ * control that would silently revert on reload.
+ */
+export async function inactivateService(
+  id: number,
+  token: string
+): Promise<Service> {
+  const updated = await apiFetch<Service>(`/api/services/${id}/inactivate`, {
+    method: "PATCH",
+    token,
+  });
+
+  // Mirror locally so the catalog hides it without a reload.
+  const current = getMyService(id);
+  upsertLocal({ ...(current ?? updated), ...updated, activo: false }, true);
+  return updated;
+}
+
+/**
  * Creates a service. Real POST first; when the API is unreachable
  * (status 0) the record is kept locally with a negative id so the whole
  * HU-07/10/11 flow stays demoable. Real API rejections are surfaced.
