@@ -32,6 +32,26 @@ Consult these guides before working on related tasks:
   - Smooth gradients, subtle glow shadows, and modern card elevated feel.
 - **State Management:** Reactive stores/signals where needed, state persistence with validated Auth JWT.
 
+### 📐 Layout & Card Standard (MUST)
+- Every form block and dashboard card lives in a **centered, max-width container**:
+  `<main class="pt-28 px-6 pb-16 max-w-2xl mx-auto">` (use `max-w-3xl` for wider views).
+  Never mix widths across a page — sibling cards must be **equal width**.
+- `<LiquidGlass>` defaults to `autoSize={true}` → `inline-block; width: fit-content`,
+  which **shrinks and left-aligns** the card inside a centered container.
+  For page/form cards pass **`autoSize={false}`** (→ `display:block; width:100%`).
+- Because `.content` is a `flex` container, the slotted wrapper must carry **`w-full`**
+  (e.g. `<div class="p-8 w-full">`) or it shrink-wraps and floats centered inside the card.
+
+### 🎛️ Accessible Select Styling (MUST)
+- `:root { color-scheme: dark }` alone is **not enough**: on Chromium/Linux the native
+  `<option>` popup is painted light by the OS while inheriting the `<select>`'s
+  `text-white` → **white-on-white, unreadable**.
+- Every `<select>` MUST render dark, high-contrast options. Global rule in
+  `src/styles/global.css` enforces `background-color:#12132a; color:#ffffff` on
+  `select option, select optgroup` — keep it, and never override it per-page.
+- Covered selects: provider type, document type, city, role, category.
+  If you add a new `<select>`, verify its options visually before finishing.
+
 ## ⚙️ Backend Principles
 - **Architecture:** Modular Monolith (Spring Boot 3 / Package-by-feature under `modules/`).
 - **Encapsulation:** No cross-module repository imports. All cross-domain operations go through dedicated Lookup Facades.
@@ -41,3 +61,17 @@ Consult these guides before working on related tasks:
 1. Before committing frontend work, run local build (`npm run build`).
 2. Capture screenshot using Playwright to inspect Glassmorphism contrast and alignment.
 3. Validate API responses against backend Swagger endpoints before mocking.
+
+### ✅ Visual Verification Protocol (MUST — no exceptions)
+- **Every UI layout or styling change MUST be visually validated with a Playwright
+  screenshot before the task is considered complete.** A passing build is NOT
+  sufficient evidence.
+- Run `npm run test:e2e` (specs in `tests/e2e/`, auth fixtures in
+  `tests/fixtures/auth.ts` using `TEST_PROVIDER_*` / `TEST_CLIENT_*`).
+- **Recursively inspect the generated screenshots** in `test-results/`
+  (`onboarding-centered.png`, `select-open.png`, `perfil-centered.png`).
+  If alignment is off, widths differ, or options are unreadable → adjust CSS/Tailwind
+  and re-run until the output is flawless.
+- Native dropdown popups cannot be screenshotted in headless Chromium. To verify option
+  styling, temporarily set `select.size = 6` to force inline listbox rendering, then
+  assert computed colors programmatically (see `tests/e2e/ui-visual.spec.ts`).

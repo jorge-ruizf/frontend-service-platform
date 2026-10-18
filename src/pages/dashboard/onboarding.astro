@@ -11,7 +11,7 @@ const labelClass = "block text-sm text-white/60 mb-1";
 
 <Layout title="Provider Onboarding">
   <Navbar />
-  <main class="pt-28 px-6 pb-16 max-w-3xl mx-auto">
+  <main class="pt-28 px-6 pb-16 max-w-2xl mx-auto">
 
     <div id="auth-guard" class="hidden">
       <div class="text-center py-20">
@@ -37,8 +37,19 @@ const labelClass = "block text-sm text-white/60 mb-1";
       <!-- Onboarding completion summary -->
       <div id="status-banner" class="hidden mb-6 p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-300 text-sm"></div>
 
-      <LiquidGlass radius={16} depth={30} blur={5} backgroundColor="rgba(255,255,255,0.05)">
-        <div class="p-8">
+      {/* autoSize={false} → block + width:100% so the card fills the
+          centered max-w container instead of shrinking to fit-content
+          (inline-block) and left-aligning. */}
+      <LiquidGlass
+        radius={16}
+        depth={30}
+        blur={5}
+        backgroundColor="rgba(255,255,255,0.05)"
+        autoSize={false}
+      >
+        {/* w-full: .content is a flex container, so without it the slot
+            shrink-wraps and floats centered inside the now full-width card. */}
+        <div class="p-8 w-full">
           <form id="onboarding-form" novalidate>
 
             <div class="mb-4">

@@ -8,6 +8,32 @@ html {
   background-color: #0a0a0a;
 }
 
+/* ──────────────────────────────────────────────────────────────────────────
+ * Accessible <select> styling for dark / glassmorphism themes.
+ *
+ * `:root { color-scheme: dark }` alone is NOT enough on Chromium/Linux: the
+ * native dropdown popup is painted light by the OS theme, while `<option>`
+ * inherits the `text-white` of its `<select>`. Result: white text on a white
+ * background — unreadable.
+ *
+ * Force an explicit dark background + light text on every option/optgroup so
+ * the popup stays readable regardless of the host OS theme. The closed trigger
+ * is left untouched (it keeps the translucent `bg-white/5` glass look).
+ *
+ * RULE: every <select> in the app MUST have these dark options. See AGENTS.md.
+ * ────────────────────────────────────────────────────────────────────────── */
+select,
+select option,
+select optgroup {
+  color-scheme: dark;
+}
+
+select option,
+select optgroup {
+  background-color: #12132a;
+  color: #ffffff;
+}
+
 @keyframes wave {
   0% { background-position: 0% 50%; }
   50% { background-position: 100% 50%; }

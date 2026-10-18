@@ -8,14 +8,17 @@ import { TIPOS_DOCUMENTO, CIUDADES, TIPOS_PROVEEDOR } from "../../services/const
 const inputClass =
   "w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:border-white/30";
 const labelClass = "block text-sm text-white/60 mb-1";
-const cardTitle = "text-xl font-bold text-white mb-6";
+// liquid-glass's .content sets `text-align: center`, which centers a
+// standalone block heading but not one inside a flex row. Pin the card
+// headings left so all three sections read consistently.
+const cardTitle = "text-xl font-bold text-white mb-6 text-left";
 const saveBtn =
   "px-6 py-2 bg-white text-black font-medium rounded-full transition-all hover:bg-white/90 disabled:opacity-50 disabled:cursor-not-allowed";
 ---
 
 <Layout title="My Profile">
   <Navbar />
-  <main class="pt-28 px-6 pb-16 max-w-4xl mx-auto">
+  <main class="pt-28 px-6 pb-16 max-w-2xl mx-auto">
 
     <div id="auth-guard" class="hidden">
       <div class="text-center py-20">
@@ -37,9 +40,17 @@ const saveBtn =
       </div>
 
       <!-- HU-05: personal information -->
-      <LiquidGlass radius={16} depth={30} blur={5} backgroundColor="rgba(255,255,255,0.05)">
-        <div class="p-8">
-          <h2 class={cardTitle}>Personal Information</h2>
+      {/* autoSize={false} → block + width:100%: cards fill the centered
+          container equally instead of shrinking to fit-content. */}
+      <LiquidGlass
+        radius={16}
+        depth={30}
+        blur={5}
+        backgroundColor="rgba(255,255,255,0.05)"
+        autoSize={false}
+      >
+        <div class="p-8 w-full">
+          <h2 id="card-title-personal" class={cardTitle}>Personal Information</h2>
           <form id="personal-form" novalidate>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
               <div>
@@ -103,10 +114,16 @@ const saveBtn =
 
       <!-- Provider profile card (HU-02 fields, editable here per HU-05) -->
       <div id="provider-card" class="hidden">
-        <LiquidGlass radius={16} depth={30} blur={5} backgroundColor="rgba(255,255,255,0.05)">
-          <div class="p-8">
+        <LiquidGlass
+          radius={16}
+          depth={30}
+          blur={5}
+          backgroundColor="rgba(255,255,255,0.05)"
+          autoSize={false}
+        >
+          <div class="p-8 w-full">
             <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
-              <h2 class="mb-0">Provider Profile</h2>
+              <h2 id="card-title-provider" class="mb-0 text-left">Provider Profile</h2>
               <a
                 href="/dashboard/onboarding"
                 class="text-xs px-3 py-1 rounded-full bg-white/10 text-white/70 hover:bg-white/20 transition-all"
@@ -158,7 +175,7 @@ const saveBtn =
 
       <!-- HU-06: account deactivation -->
       <div class="rounded-2xl border border-red-500/30 bg-red-500/5 p-8">
-        <h2 class="text-xl font-bold text-white mb-2">Danger Zone</h2>
+        <h2 id="card-title-danger" class="text-xl font-bold text-white mb-2">Danger Zone</h2>
         <p class="text-white/50 text-sm mb-5">
           Deactivating your account disables your profile on the platform.
           If you have active or future reservations, the deactivation is
@@ -219,15 +236,23 @@ const saveBtn =
   <script>
     import {
       getProfile,
-      updateProfile,
+      updateMyProfile,
       getProviderProfile,
       saveProviderProfile,
       getOnboardingStatus,
       hydrateProviderProfile,
       hasPendingReservations,
       deactivateAccount,
+      type UserProfile,
     } from "../../services/profile";
-    import { currentToken, isProvider, clearSession } from "../../services/storage";
+    import {
+      currentToken,
+      isProvider,
+      clearSession,
+      currentUser,
+      writeJSON,
+      STORAGE_KEYS,
+    } from "../../services/storage";
     import { apiErrorMessage } from "../../services/api";
     import {
       showFormError,
@@ -250,6 +275,15 @@ const saveBtn =
     const personalError = document.getElementById("personal-error");
     const personalSuccess = document.getElementById("personal-success");
     const personalSubmit = document.getElementById("personal-submit") as HTMLButtonElement;
+    /**
+     * True once the user edits the personal form. Background hydration can
+     * resolve after the user starts typing; without this guard it would
+     * overwrite their in-progress input with the (stale) server value.
+     */
+    let personalDirty = false;
+    personalForm.addEventListener("input", () => {
+      personalDirty = true;
+    });
 
     const providerCard = document.getElementById("provider-card")!;
     const providerForm = document.getElementById("provider-form") as HTMLFormElement;
@@ -296,6 +330,29 @@ const saveBtn =
       providerIncomplete.classList.toggle("hidden", status.complete);
     }
 
+    /**
+     * HU-05 — mirrors the (API-sourced) profile into the personal form.
+     *
+     * Skipped once the user has edited the field set, so a slow
+     * `hydrateProviderProfile()` cannot wipe their typing. Pass
+     * `{ force: true }` after an explicit save, when server truth should win.
+     */
+    function fillPersonalForm(p: UserProfile, { force = false } = {}) {
+      if (personalDirty && !force) return;
+      (document.getElementById("pf-name") as HTMLInputElement).value = p.nombre || "";
+      (document.getElementById("pf-lastname") as HTMLInputElement).value = p.apellido || "";
+      (document.getElementById("pf-email") as HTMLInputElement).value = p.correo || "";
+      (document.getElementById("pf-phone") as HTMLInputElement).value = p.telefono || "";
+      (document.getElementById("pf-doc-number") as HTMLInputElement).value = p.numeroDocumento || "";
+      (document.getElementById("pf-doc-type") as HTMLSelectElement).value =
+        p.idTipoDocumento !== undefined && p.idTipoDocumento !== null
+          ? String(p.idTipoDocumento)
+          : "";
+      (document.getElementById("pf-city") as HTMLSelectElement).value =
+        p.idCiudad !== undefined && p.idCiudad !== null ? String(p.idCiudad) : "";
+      renderStatus(p.estadoCuenta || "ACTIVA");
+    }
+
     if (!currentToken()) {
       guard.classList.remove("hidden");
     } else {
@@ -306,18 +363,27 @@ const saveBtn =
         content.classList.remove("hidden");
         renderStatus(profile.estadoCuenta);
 
-        // Prefill personal form
-        (document.getElementById("pf-name") as HTMLInputElement).value = profile.nombre || "";
-        (document.getElementById("pf-lastname") as HTMLInputElement).value = profile.apellido || "";
-        (document.getElementById("pf-email") as HTMLInputElement).value = profile.correo || "";
-        (document.getElementById("pf-phone") as HTMLInputElement).value = profile.telefono || "";
-        (document.getElementById("pf-doc-number") as HTMLInputElement).value = profile.numeroDocumento || "";
-        (document.getElementById("pf-doc-type") as HTMLSelectElement).value =
-          profile.idTipoDocumento !== undefined ? String(profile.idTipoDocumento) : "";
-        (document.getElementById("pf-city") as HTMLSelectElement).value =
-          profile.idCiudad !== undefined ? String(profile.idCiudad) : "";
+        // HU-05: re-read GET /api/users/me so the form reflects the backend,
+        // not a stale cache. The cache is seeded from the login payload and
+        // carries only id/nombre/correo — every other field is empty until
+        // this resolves — so saving in that window would blank them out.
+        // Block the submit until hydration settles.
+        fillPersonalForm(profile);
+        personalSubmit.disabled = true;
+        void hydrateProviderProfile()
+          .then(() => {
+            const fresh = getProfile();
+            if (fresh) fillPersonalForm(fresh);
+          })
+          .catch(() => {
+            /* offline — cached profile already rendered */
+          })
+          .finally(() => {
+            personalSubmit.disabled = false;
+          });
 
-        personalForm.addEventListener("submit", (e) => {
+        // HU-05 — PUT /api/users/me (partial update, Bearer JWT).
+        personalForm.addEventListener("submit", async (e) => {
           e.preventDefault();
           clearFormError(personalError);
           clearFormSuccess(personalSuccess);
@@ -357,19 +423,36 @@ const saveBtn =
           personalSubmit.textContent = "Saving...";
 
           try {
-            updateProfile({
+            // Text fields carry whatever the user left in them (clearing one
+            // clears it); blank selects become undefined and are omitted, so
+            // the backend keeps the stored catalog ids.
+            const saved = await updateMyProfile({
               nombre,
-              apellido: apellido || undefined,
-              telefono: telefono || undefined,
-              numeroDocumento: numeroDocumento || undefined,
+              apellido,
+              telefono,
+              numeroDocumento,
               idTipoDocumento,
               idCiudad,
             });
+
+            // Re-render from the server response so the form matches what
+            // was actually persisted. Forced: the user just saved, so server
+            // truth wins over any pending edit flag.
+            personalDirty = false;
+            fillPersonalForm(saved, { force: true });
+
+            // Keep the Navbar display name in sync with the new value.
+            const user = currentUser();
+            if (user && saved.nombre && saved.nombre !== user.nombre) {
+              user.nombre = saved.nombre;
+              writeJSON(STORAGE_KEYS.user, user);
+            }
+
             showFormSuccess(personalSuccess, "Personal information saved.");
           } catch (err) {
             showFormError(
               personalError,
-              err instanceof Error ? err.message : "Could not save your details"
+              apiErrorMessage(err, "Could not save your details")
             );
           } finally {
             personalSubmit.disabled = false;

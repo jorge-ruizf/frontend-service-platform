@@ -20,8 +20,12 @@ import {
   isProvider,
   currentToken,
 } from "./storage";
-import { getMe, onboardProvider } from "./user";
-import type { ProviderOnboardingRequest, UserProfileResponse } from "./types/api";
+import { getMe, onboardProvider, updateMe } from "./user";
+import type {
+  ProfileUpdateRequest,
+  ProviderOnboardingRequest,
+  UserProfileResponse,
+} from "./types/api";
 import {
   listLocalReservas,
   getProviderReservations,
@@ -66,6 +70,21 @@ export interface OnboardingStatus {
 export interface ProviderOnboardingPayload {
   idTipoProveedor: number;
   telefono?: string;
+  notasEspeciales?: string;
+}
+
+/**
+ * HU-05 — body of PUT /api/users/me. Every field is optional: the backend
+ * performs a partial update, writing only non-null values, so omitted fields
+ * keep their existing data.
+ */
+export interface ProfileUpdatePayload {
+  nombre?: string;
+  apellido?: string;
+  telefono?: string;
+  idCiudad?: number;
+  idTipoDocumento?: number;
+  numeroDocumento?: string;
   notasEspeciales?: string;
 }
 
@@ -120,11 +139,11 @@ export function getProviderProfile(): ProviderProfile {
 }
 
 /**
- * Maps the API `UserProfileResponse` into the local profile + provider
- * caches. Called after every successful read/write so the synchronous gate
- * and form prefills always reflect server state.
+ * Maps an API `UserProfileResponse` into the local profile + provider
+ * caches. Called after every successful read/write (HU-02 and HU-05) so the
+ * synchronous gate and the form prefills always reflect server state.
  */
-export function applyProviderResponse(remote: UserProfileResponse): ProviderProfile {
+export function applyProfileResponse(remote: UserProfileResponse): ProviderProfile {
   const user = currentUser();
   if (!user) throw new Error("No active session");
   const id = remote.idUsuario ?? user.id;
@@ -165,7 +184,52 @@ export async function hydrateProviderProfile(
   if (!token) throw new Error("Missing auth token");
 
   const remote = await getMe(token);
-  return applyProviderResponse(remote);
+  return applyProfileResponse(remote);
+}
+
+/**
+ * HU-05 — persists the personal-information form through PUT /api/users/me.
+ *
+ * The backend performs a partial update: it writes only non-null values, so
+ * any field omitted from the body keeps its stored data. Two rules follow:
+ *
+ *   • Text fields (apellido, telefono, numeroDocumento, ...) are sent as the
+ *     user left them — clearing one clears it server side, which is what a
+ *     form should do. Leaving it untouched keeps it, because the form was
+ *     prefilled from GET /api/users/me.
+ *   • Catalog selects (idCiudad, idTipoDocumento) send `undefined` when the
+ *     user picks "— Select —". The backend ignores nulls, so those cannot be
+ *     cleared through this endpoint and keep their previous value.
+ *
+ * `nombre` is the only field the backend rejects when empty.
+ */
+export async function updateMyProfile(
+  payload: ProfileUpdatePayload
+): Promise<UserProfile> {
+  const token = currentToken();
+  if (!token) throw new Error("Missing auth token");
+
+  const body: ProfileUpdatePayload = {};
+  if (payload.nombre !== undefined) body.nombre = payload.nombre.trim();
+  if (payload.apellido !== undefined) body.apellido = payload.apellido.trim();
+  if (payload.telefono !== undefined) body.telefono = payload.telefono.trim();
+  if (payload.numeroDocumento !== undefined) {
+    body.numeroDocumento = payload.numeroDocumento.trim();
+  }
+  if (payload.notasEspeciales !== undefined) {
+    body.notasEspeciales = payload.notasEspeciales.trim();
+  }
+  // Catalog ids: keep only real selections ("" → undefined → untouched).
+  if (payload.idCiudad !== undefined) body.idCiudad = payload.idCiudad;
+  if (payload.idTipoDocumento !== undefined) {
+    body.idTipoDocumento = payload.idTipoDocumento;
+  }
+
+  if (!body.nombre) throw new Error("Name is required.");
+
+  const remote = await updateMe(body, token);
+  applyProfileResponse(remote);
+  return getProfile()!;
 }
 
 /**
@@ -187,7 +251,7 @@ export async function saveProviderProfile(
   };
 
   const remote = await onboardProvider(body, token);
-  return applyProviderResponse(remote);
+  return applyProfileResponse(remote);
 }
 
 /**

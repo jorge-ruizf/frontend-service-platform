@@ -8,7 +8,7 @@ import GlassSelect from "../components/GlassSelect.astro";
 
 <Layout title="Public Catalog">
   <Navbar />
-  <main class="pt-28 px-6 pb-16 max-w-7xl mx-auto">
+  <main class="pt-28 px-6 pb-16 max-w-4xl mx-auto">
 
     <div class="mb-10">
       <h1 class="text-3xl font-bold mb-2">Service Catalog</h1>
@@ -17,7 +17,15 @@ import GlassSelect from "../components/GlassSelect.astro";
 
     <!-- Filters -->
     <div class="flex flex-wrap gap-4 mb-8">
-      <div class="flex-1 min-w-[200px]">
+      <div class="w-full">
+        <GlassInput
+          id="filter-search"
+          type="search"
+          label="Search"
+          placeholder="Search by name or description..."
+        />
+      </div>
+      <div class="flex-1 min-w-[180px]">
         <GlassSelect id="filter-category" label="Category">
           <option value="">All Categories</option>
         </GlassSelect>
@@ -37,6 +45,8 @@ import GlassSelect from "../components/GlassSelect.astro";
         </button>
       </div>
     </div>
+
+    <p id="filter-summary" class="hidden text-white/50 text-sm mb-6"></p>
 
     <!-- Loading -->
     <div id="loading" class="text-center py-20 text-white/50">
@@ -73,18 +83,33 @@ import GlassSelect from "../components/GlassSelect.astro";
 
   <!-- Inline Booking Panel (replaces legacy modal overlay) -->
   <section id="booking-panel" class="hidden mt-10 w-full max-w-md mx-auto">
-      <LiquidGlass radius={16} depth={30} blur={5} backgroundColor="rgba(255,255,255,0.05)">
-        <div class="p-8">
-          <div class="flex items-center justify-between mb-6">
-            <h2 class="text-xl font-bold text-white">Book Service</h2>
-            <button id="close-booking" class="text-white/50 hover:text-white transition-colors" aria-label="Close booking form">
+      <LiquidGlass
+        radius={16}
+        depth={30}
+        blur={5}
+        backgroundColor="rgba(255,255,255,0.05)"
+        autoSize={false}
+      >
+        <div class="p-8 w-full">
+          <div class="flex items-center justify-between mb-4">
+            <h2 id="service-detail-title" class="text-xl font-bold text-white">Service details</h2>
+            <button id="close-booking" class="text-white/50 hover:text-white transition-colors" aria-label="Close service details">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
           </div>
 
-          <p id="booking-service-name" class="text-white/60 text-sm mb-4"></p>
+          <!-- HU-12/HU-13 — service detail + scheduling context. Left-aligned:
+               the card content is centered by LiquidGlass, but a multi-line
+               description reads badly with ragged edges on both sides. -->
+          <div id="service-detail" class="mb-5 text-left">
+            <p id="booking-service-name" class="text-white text-lg font-semibold mb-1"></p>
+            <p id="service-detail-meta" class="text-white/50 text-sm mb-2"></p>
+            <p id="service-detail-description" class="text-white/60 text-sm"></p>
+          </div>
+
+          <p class="text-sm text-white/50 mb-2">Schedule</p>
 
           <form id="booking-form">
             <input type="hidden" id="booking-service-id" />
@@ -146,6 +171,10 @@ import GlassSelect from "../components/GlassSelect.astro";
     const minPriceInput = document.getElementById("filter-min-price") as HTMLInputElement;
     const maxPriceInput = document.getElementById("filter-max-price") as HTMLInputElement;
     const applyFiltersBtn = document.getElementById("apply-filters")!;
+    const searchInput = document.getElementById("filter-search") as HTMLInputElement;
+    const filterSummary = document.getElementById("filter-summary")!;
+    const detailMeta = document.getElementById("service-detail-meta")!;
+    const detailDescription = document.getElementById("service-detail-description")!;
 
     const panel = document.getElementById("booking-panel")!;
     const closeBookingBtn = document.getElementById("close-booking")!;
@@ -190,6 +219,11 @@ import GlassSelect from "../components/GlassSelect.astro";
       opt.style.color = "#FFFFFF";
     }
 
+    /**
+     * HU-06 — fluid card (autoSize off → width:100%) that opens the service
+     * detail panel on click. `encodeURIComponent` keeps descriptions safe
+     * inside the data attribute.
+     */
     function renderCard(service: {
       id: number;
       nombre: string;
@@ -200,15 +234,26 @@ import GlassSelect from "../components/GlassSelect.astro";
       idProveedor: number;
     }) {
       const bookButton = client
-        ? `<button class="book-btn mt-4 w-full py-2 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all text-sm font-medium" data-id="${service.id}" data-name="${service.nombre}" data-provider="${service.idProveedor}" data-duration="${service.duracion}">Book Service</button>`
+        ? `<span class="book-btn mt-4 block w-full py-2 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all text-sm font-medium text-center">Book Service</span>`
         : "";
 
+      const attrs = [
+        `data-detail="1"`,
+        `data-id="${service.id}"`,
+        `data-name="${encodeURIComponent(service.nombre)}"`,
+        `data-provider="${service.idProveedor}"`,
+        `data-duration="${service.duracion}"`,
+        `data-category="${encodeURIComponent(service.categoria)}"`,
+        `data-precio="${service.precio}"`,
+        `data-descripcion="${encodeURIComponent(service.descripcion || "")}"`,
+      ].join(" ");
+
       return `
-        <liquid-glass width="360" height="200" radius="14" depth="20" blur="4" background-color="rgba(255,255,255,0.05)" style="width: 360px; height: 200px;">
-          <div class="w-full h-full p-5 flex flex-col justify-between text-left">
+        <liquid-glass radius="14" depth="20" blur="4" background-color="rgba(255,255,255,0.05)">
+          <div ${attrs} class="detail-target w-full min-h-[210px] p-5 flex flex-col justify-between text-left cursor-pointer transition-transform hover:scale-[1.01] focus:outline-none focus:ring-1 focus:ring-white/40 rounded-2xl" role="button" tabindex="0">
             <div class="flex flex-col flex-1 mb-3">
               <div class="flex items-start justify-between mb-2">
-                <span class="text-xs font-medium px-3 py-1 rounded-full bg-white/10 text-white/70">
+                <span class="cat-badge text-xs font-medium px-3 py-1 rounded-full bg-white/10 text-white/70">
                   ${service.categoria}
                 </span>
               </div>
@@ -290,26 +335,76 @@ import GlassSelect from "../components/GlassSelect.astro";
 
     bookingDate.addEventListener("change", renderSlots);
 
-    function openBooking(
-      serviceId: number,
-      serviceName: string,
-      providerId: number,
-      duration: number
-    ) {
+    /** HU-06/HU-12 — opens the detail panel with the service + schedule. */
+    function openDetail(service: {
+      id: number;
+      nombre: string;
+      idProveedor: number;
+      duracion: number;
+      categoria?: string;
+      precio?: number;
+      descripcion?: string;
+    }) {
       currentService = {
-        id: serviceId,
-        idProveedor: providerId,
-        duracion: duration || 60,
-        nombre: serviceName,
+        id: service.id,
+        idProveedor: service.idProveedor,
+        duracion: service.duracion || 60,
+        nombre: service.nombre,
       };
-      bookingServiceId.value = String(serviceId);
-      bookingServiceName.textContent = `Service: ${serviceName}`;
+      bookingServiceId.value = String(service.id);
+      bookingServiceName.textContent = service.nombre;
+      detailMeta.textContent = [
+        service.categoria || "",
+        `${service.duracion || 60} min`,
+        service.precio !== undefined && !Number.isNaN(service.precio)
+          ? formatPrice(service.precio)
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      detailDescription.textContent = service.descripcion || "";
       if (!bookingDate.value) bookingDate.value = todayISO();
       clearFormError(bookingError);
       bookingSuccess.classList.add("hidden");
       renderSlots();
       panel.classList.remove("hidden");
       panel.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
+    /** Reads a card's encoded data attributes back into a service object. */
+    function serviceFromEl(el: HTMLElement) {
+      const num = (name: string) => Number(el.getAttribute(name));
+      const text = (name: string) => {
+        const raw = el.getAttribute(name) || "";
+        try {
+          return decodeURIComponent(raw);
+        } catch {
+          return raw;
+        }
+      };
+      return {
+        id: num("data-id"),
+        nombre: text("data-name"),
+        idProveedor: num("data-provider"),
+        duracion: num("data-duration"),
+        categoria: text("data-category"),
+        precio: num("data-precio"),
+        descripcion: text("data-descripcion"),
+      };
+    }
+
+    /** Wires every rendered card to the detail panel (click + keyboard). */
+    function bindCards() {
+      grid.querySelectorAll<HTMLElement>(".detail-target").forEach((el) => {
+        const open = () => openDetail(serviceFromEl(el));
+        el.addEventListener("click", open);
+        el.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            open();
+          }
+        });
+      });
     }
 
     function closeBooking() {
@@ -321,8 +416,14 @@ import GlassSelect from "../components/GlassSelect.astro";
     async function loadServices(page = 0) {
       loading.classList.remove("hidden");
       emptyState.classList.add("hidden");
+      filterSummary.classList.add("hidden");
       grid.innerHTML = "";
       pagination.classList.add("hidden");
+
+      const query = (searchInput.value || "").trim().toLowerCase();
+      // Text search is client-side (the API exposes no text parameter), so it
+      // pulls a wide page and paginates locally instead.
+      const searching = query.length > 0;
 
       const category = categorySelect.value || undefined;
       const minPrice = minPriceInput.value ? Number(minPriceInput.value) : undefined;
@@ -333,48 +434,62 @@ import GlassSelect from "../components/GlassSelect.astro";
           category,
           minPrice,
           maxPrice,
-          page,
-          size: 9,
+          page: searching ? 0 : page,
+          size: searching ? 100 : 9,
         });
 
         loading.classList.add("hidden");
 
-        // HU-11: services inactivated by their provider leave the catalog.
+        // HU-11: inactive services leave the public catalog. The backend
+        // catalog endpoint has no `activo` predicate, so enforce it here on
+        // top of the local inactivation overlay.
         const hidden = inactiveCatalogIds();
-        let list = data.content.filter((s) => !hidden.has(s.id));
+        let list = data.content.filter(
+          (s) => s.activo !== false && !hidden.has(s.id)
+        );
 
-        if (page === 0) {
+        if (page === 0 && !searching) {
           const additions = localCatalogAdditions().filter(
             (a) => !list.some((x) => x.id === a.id) && !hidden.has(a.id)
           );
           if (additions.length > 0) list = [...list, ...additions];
         }
 
+        // HU-06 — search by name or description.
+        if (searching) {
+          list = list.filter((s) =>
+            `${s.nombre || ""} ${s.descripcion || ""}`.toLowerCase().includes(query)
+          );
+        }
+
         if (list.length === 0) {
+          if (searching) {
+            filterSummary.textContent = `No services match "${searchInput.value.trim()}".`;
+            filterSummary.classList.remove("hidden");
+          }
           emptyState.classList.remove("hidden");
           return;
         }
 
         grid.innerHTML = list.map(renderCard).join("");
+        bindCards();
+
+        if (searching) {
+          filterSummary.textContent = `${list.length} service${
+            list.length === 1 ? "" : "s"
+          } matching "${searchInput.value.trim()}".`;
+          filterSummary.classList.remove("hidden");
+        }
+
         currentPage = data.number;
         totalPages = data.totalPages;
 
-        if (totalPages > 1) {
+        if (!searching && totalPages > 1) {
           pagination.classList.remove("hidden");
           pageInfo.textContent = `Page ${currentPage + 1} of ${totalPages}`;
           prevBtn.disabled = currentPage === 0;
           nextBtn.disabled = currentPage >= totalPages - 1;
         }
-
-        grid.querySelectorAll(".book-btn").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const id = Number(btn.getAttribute("data-id"));
-            const name = btn.getAttribute("data-name") || "";
-            const providerId = Number(btn.getAttribute("data-provider"));
-            const duration = Number(btn.getAttribute("data-duration"));
-            openBooking(id, name, providerId, duration);
-          });
-        });
       } catch {
         loading.classList.add("hidden");
 
@@ -384,15 +499,7 @@ import GlassSelect from "../components/GlassSelect.astro";
         );
         if (local.length > 0) {
           grid.innerHTML = local.map(renderCard).join("");
-          grid.querySelectorAll(".book-btn").forEach((btn) => {
-            btn.addEventListener("click", () => {
-              const id = Number(btn.getAttribute("data-id"));
-              const name = btn.getAttribute("data-name") || "";
-              const providerId = Number(btn.getAttribute("data-provider"));
-              const duration = Number(btn.getAttribute("data-duration"));
-              openBooking(id, name, providerId, duration);
-            });
-          });
+          bindCards();
           return;
         }
 
@@ -408,8 +515,12 @@ import GlassSelect from "../components/GlassSelect.astro";
       try {
         const data = await getServices({ size: 100 });
         const hidden = inactiveCatalogIds();
+        // HU-11 — never offer a category whose services are all inactive.
         const categories = [...new Set(
-          data.content.filter((s) => !hidden.has(s.id)).map((s) => s.categoria)
+          data.content
+            .filter((s) => s.activo !== false && !hidden.has(s.id))
+            .map((s) => s.categoria)
+            .filter(Boolean)
         )].sort();
         categories.forEach((cat) => {
           const opt = document.createElement("option");
@@ -427,6 +538,21 @@ import GlassSelect from "../components/GlassSelect.astro";
     prevBtn.addEventListener("click", () => loadServices(currentPage - 1));
     nextBtn.addEventListener("click", () => loadServices(currentPage + 1));
     closeBookingBtn.addEventListener("click", closeBooking);
+
+    // HU-06 — search by name/description: Enter applies immediately, typing
+    // applies after a short pause. Category changes re-query too.
+    searchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        loadServices(0);
+      }
+    });
+    let searchTimer: number | undefined;
+    searchInput.addEventListener("input", () => {
+      window.clearTimeout(searchTimer);
+      searchTimer = window.setTimeout(() => loadServices(0), 300);
+    });
+    categorySelect.addEventListener("change", () => loadServices(0));
 
     bookingForm.addEventListener("submit", async (e) => {
       e.preventDefault();

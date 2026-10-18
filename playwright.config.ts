@@ -15,7 +15,11 @@ export default defineConfig({
   testDir: "./tests",
   timeout: 60_000,
   expect: { timeout: 10_000 },
-  fullyParallel: true,
+  // The e2e suites mutate one shared dev account (profile + onboarding) and
+  // verify it through the real backend. Running them in parallel makes those
+  // writes race each other, so the suite is serialized on a single worker.
+  fullyParallel: false,
+  workers: 1,
   retries: process.env.CI ? 2 : 0,
   forbidOnly: !!process.env.CI,
   reporter: [["list"], ["html", { open: "never" }]],
