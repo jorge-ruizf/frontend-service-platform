@@ -117,7 +117,7 @@ import LiquidGlass from "./LiquidGlass.astro";
 
 <script>
   import { currentUser, isProvider, clearSession } from "../services/storage";
-  import { getOnboardingStatus } from "../services/profile";
+  import { getOnboardingStatus, hydrateProviderProfile } from "../services/profile";
 
   const navGuest = document.getElementById("nav-guest");
   const navProvider = document.getElementById("nav-provider");
@@ -143,11 +143,26 @@ import LiquidGlass from "./LiquidGlass.astro";
     if (providerName) providerName.textContent = user.nombre;
     navProvider?.classList.remove("hidden");
 
-    // HU-02: prompt providers with missing specialty/phone to finish setup.
-    if (!getOnboardingStatus().complete) {
-      providerBadge?.classList.add("hidden");
-      onboardingBadge?.classList.remove("hidden");
-    }
+    // HU-02: prompt providers with missing type/phone to finish setup. The
+    // cache is refreshed from GET /api/users/me so the badge reflects server
+    // state even on a cold session (e.g. a bookmarked page after a reload).
+    const renderOnboardingBadge = (complete: boolean) => {
+      providerBadge?.classList.toggle("hidden", !complete);
+      onboardingBadge?.classList.toggle("hidden", complete);
+    };
+
+    renderOnboardingBadge(getOnboardingStatus().complete);
+
+    hydrateProviderProfile()
+      .then((provider) => {
+        renderOnboardingBadge(
+          provider.idTipoProveedor !== undefined &&
+            (provider.telefono || "").trim() !== ""
+        );
+      })
+      .catch(() => {
+        // API unreachable — the cached status rendered above still applies.
+      });
   } else {
     if (clientName) clientName.textContent = user.nombre;
     navClient?.classList.remove("hidden");

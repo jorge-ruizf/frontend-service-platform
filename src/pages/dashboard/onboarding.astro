@@ -2,6 +2,7 @@
 import Layout from "../../layouts/Layout.astro";
 import Navbar from "../../components/Navbar.astro";
 import LiquidGlass from "../../components/LiquidGlass.astro";
+import { TIPOS_PROVEEDOR } from "../../services/constants";
 
 const inputClass =
   "w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:border-white/30";
@@ -28,8 +29,8 @@ const labelClass = "block text-sm text-white/60 mb-1";
         <p class="text-xs uppercase tracking-wider text-amber-300/80 mb-2">Step 1 of 1</p>
         <h1 class="text-3xl font-bold mb-2">Set up your provider profile</h1>
         <p class="text-white/50">
-          Your specialty and phone are required before you can create services
-          or manage your agenda. Description and photo are optional.
+          Your provider type and phone are required before you can create services
+          or manage your agenda. Special notes are optional.
         </p>
       </div>
 
@@ -41,14 +42,18 @@ const labelClass = "block text-sm text-white/60 mb-1";
           <form id="onboarding-form" novalidate>
 
             <div class="mb-4">
-              <label for="ob-specialty" class={labelClass}>Specialty *</label>
-              <input
-                type="text"
-                id="ob-specialty"
-                required
-                placeholder="e.g. Dentista, Electricista"
-                class={inputClass}
-              />
+              <label for="ob-provider-type" class={labelClass}>Provider Type *</label>
+              <select id="ob-provider-type" required class={inputClass}>
+                <option value="">— Select —</option>
+                {
+                  TIPOS_PROVEEDOR.map((tipo) => (
+                    <option value={String(tipo.id)}>{tipo.nombre}</option>
+                  ))
+                }
+              </select>
+              <p class="text-xs text-white/40 mt-1">
+                Your specialty. Saved as the provider type on your account.
+              </p>
             </div>
 
             <div class="mb-4">
@@ -64,24 +69,18 @@ const labelClass = "block text-sm text-white/60 mb-1";
               <p class="text-xs text-white/40 mt-1">10 digits.</p>
             </div>
 
-            <div class="mb-4">
-              <label for="ob-description" class={labelClass}>Description</label>
+            <div class="mb-6">
+              <label for="ob-description" class={labelClass}>Special notes</label>
               <textarea
                 id="ob-description"
                 rows="3"
+                maxlength="255"
                 placeholder="Describe your experience and the services you offer..."
                 class={`${inputClass} resize-none`}
               ></textarea>
-            </div>
-
-            <div class="mb-6">
-              <label for="ob-photo" class={labelClass}>Profile Picture URL</label>
-              <input
-                type="url"
-                id="ob-photo"
-                placeholder="https://example.com/photo.jpg"
-                class={inputClass}
-              />
+              <p class="text-xs text-white/40 mt-1">
+                Optional — maximum 255 characters.
+              </p>
             </div>
 
             <div
@@ -116,9 +115,15 @@ const labelClass = "block text-sm text-white/60 mb-1";
   </main>
 
   <script>
-    import { saveProviderProfile, getProviderProfile, getOnboardingStatus, getProfile } from "../../services/profile";
+    import {
+      saveProviderProfile,
+      getProviderProfile,
+      getProfile,
+      getOnboardingStatus,
+      hydrateProviderProfile,
+    } from "../../services/profile";
     import { isProvider, currentToken } from "../../services/storage";
-    import { TIPOS_PROVEEDOR, labelOf } from "../../services/constants";
+    import { apiErrorMessage } from "../../services/api";
     import {
       showFormError,
       clearFormError,
@@ -127,7 +132,6 @@ const labelClass = "block text-sm text-white/60 mb-1";
       clearFields,
       focusFirstError,
       isCOPhone,
-      isHttpUrl,
       isBlank,
     } from "../../utils/validation";
 
@@ -139,35 +143,23 @@ const labelClass = "block text-sm text-white/60 mb-1";
     const successBox = document.getElementById("form-success");
     const submitBtn = document.getElementById("ob-submit") as HTMLButtonElement;
 
-    const specialtyInput = document.getElementById("ob-specialty") as HTMLInputElement;
+    const typeSelect = document.getElementById("ob-provider-type") as HTMLSelectElement;
     const phoneInput = document.getElementById("ob-phone") as HTMLInputElement;
     const descriptionInput = document.getElementById("ob-description") as HTMLTextAreaElement;
-    const photoInput = document.getElementById("ob-photo") as HTMLInputElement;
 
-    const FIELD_IDS = ["ob-specialty", "ob-phone", "ob-description", "ob-photo"];
+    const FIELD_IDS = ["ob-provider-type", "ob-phone", "ob-description"];
 
-    if (!currentToken() || !isProvider()) {
-      guard.classList.remove("hidden");
-    } else {
-      content.classList.remove("hidden");
+    /** Server gap names → user-facing labels for the status banner. */
+    const GAP_LABELS: Record<string, string> = {
+      especialidad: "provider type",
+      telefono: "phone",
+    };
 
-      const provider = getProviderProfile();
-      const profile = getProfile();
-
-      // Prefill: specialty label from registration type when known,
-      // phone from the personal-info record.
-      if (provider.especialidad) {
-        specialtyInput.value = provider.especialidad;
-      } else if (provider.idTipoProveedor) {
-        specialtyInput.value = labelOf(TIPOS_PROVEEDOR, provider.idTipoProveedor);
-      }
-      phoneInput.value = provider.telefono || profile?.telefono || "";
-      descriptionInput.value = provider.descripcion || "";
-      photoInput.value = provider.fotoUrl || "";
-
+    function renderStatusBanner() {
       const status = getOnboardingStatus();
       if (!status.complete) {
-        statusBanner.textContent = `Still required: ${status.missing.join(", ")}.`;
+        const labels = status.missing.map((gap) => GAP_LABELS[gap] || gap);
+        statusBanner.textContent = `Still required: ${labels.join(", ")}.`;
         statusBanner.classList.remove("hidden");
       } else {
         statusBanner.textContent =
@@ -177,23 +169,54 @@ const labelClass = "block text-sm text-white/60 mb-1";
         statusBanner.classList.replace("border-amber-500/20", "border-emerald-500/20");
         statusBanner.classList.replace("text-amber-300", "text-emerald-400");
       }
+    }
 
-      form.addEventListener("submit", (e) => {
+    if (!currentToken() || !isProvider()) {
+      guard.classList.remove("hidden");
+    } else {
+      content.classList.remove("hidden");
+
+      // Pull the real profile so the prefill + gate reflect API state rather
+      // than a stale local record. Falls back to the cache if offline.
+      void hydrateProviderProfile()
+        .then(() => {
+          const provider = getProviderProfile();
+          if (provider.idTipoProveedor) {
+            typeSelect.value = String(provider.idTipoProveedor);
+          }
+          phoneInput.value = provider.telefono || getProfile()?.telefono || "";
+          descriptionInput.value = provider.notasEspeciales || "";
+        })
+        .catch(() => {
+          // API unreachable — still render whatever is cached.
+          try {
+            const provider = getProviderProfile();
+            if (provider.idTipoProveedor) {
+              typeSelect.value = String(provider.idTipoProveedor);
+            }
+            phoneInput.value = provider.telefono || getProfile()?.telefono || "";
+            descriptionInput.value = provider.notasEspeciales || "";
+          } catch {
+            /* ignore */
+          }
+        })
+        .finally(renderStatusBanner);
+
+      form.addEventListener("submit", async (e) => {
         e.preventDefault();
         clearFormError(errorBox);
         clearFields(FIELD_IDS);
 
-        const especialidad = specialtyInput.value.trim();
+        const idTipoProveedorRaw = typeSelect.value.trim();
         const telefono = phoneInput.value.trim();
-        const descripcion = descriptionInput.value.trim();
-        const fotoUrl = photoInput.value.trim();
+        const notasEspeciales = descriptionInput.value.trim();
 
         const invalid: string[] = [];
         const messages: string[] = [];
 
-        if (isBlank(especialidad)) {
-          invalid.push("ob-specialty");
-          messages.push("Specialty is required.");
+        if (idTipoProveedorRaw === "") {
+          invalid.push("ob-provider-type");
+          messages.push("Provider type is required.");
         }
         if (isBlank(telefono)) {
           invalid.push("ob-phone");
@@ -202,9 +225,9 @@ const labelClass = "block text-sm text-white/60 mb-1";
           invalid.push("ob-phone");
           messages.push("Phone must be exactly 10 digits.");
         }
-        if (fotoUrl && !isHttpUrl(fotoUrl)) {
-          invalid.push("ob-photo");
-          messages.push("Profile picture must be a valid http(s) URL.");
+        if (notasEspeciales.length > 255) {
+          invalid.push("ob-description");
+          messages.push("Special notes must be 255 characters or fewer.");
         }
 
         if (invalid.length > 0) {
@@ -218,13 +241,13 @@ const labelClass = "block text-sm text-white/60 mb-1";
         submitBtn.textContent = "Saving...";
 
         try {
-          saveProviderProfile({
-            especialidad,
+          await saveProviderProfile({
+            idTipoProveedor: Number(idTipoProveedorRaw),
             telefono,
-            descripcion: descripcion || undefined,
-            fotoUrl: fotoUrl || undefined,
+            notasEspeciales: notasEspeciales || undefined,
           });
 
+          renderStatusBanner();
           showFormSuccess(
             successBox,
             "Profile saved! Redirecting to your services..."
@@ -233,10 +256,7 @@ const labelClass = "block text-sm text-white/60 mb-1";
             window.location.href = "/dashboard/servicios";
           }, 1200);
         } catch (err) {
-          showFormError(
-            errorBox,
-            err instanceof Error ? err.message : "Could not save the profile"
-          );
+          showFormError(errorBox, apiErrorMessage(err, "Could not save the profile"));
           submitBtn.disabled = false;
           submitBtn.textContent = "Save profile";
         }

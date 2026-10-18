@@ -58,7 +58,7 @@ import LiquidGlass from "../components/LiquidGlass.astro";
   <script>
     import { login } from "../services/auth";
     import { STORAGE_KEYS, removeKey } from "../services/storage";
-    import { getOnboardingStatus, isDeactivated } from "../services/profile";
+    import { getOnboardingStatus, isDeactivated, hydrateProviderProfile } from "../services/profile";
     import { showFormError, clearFormError } from "../utils/validation";
 
     const form = document.getElementById("login-form") as HTMLFormElement;
@@ -99,6 +99,14 @@ import LiquidGlass from "../components/LiquidGlass.astro";
         );
 
         // HU-02: newly registered providers land on onboarding first.
+        // Pull the real profile so the gate reflects API state, not a stale
+        // local record. Falls back to the local cache when the API is down.
+        try {
+          await hydrateProviderProfile(data.jwt);
+        } catch {
+          /* offline — cached onboarding state still applies */
+        }
+
         const rol = data.rol || "";
         const isProvider =
           rol === "Proveedor de Servicios" || rol === "PROVEEDOR";

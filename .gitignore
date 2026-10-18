@@ -26,6 +26,9 @@ pnpm-debug.log*
 .env*
 
 
+# ...but keep the committed test-env template.
+!.env.test.example
+
 
 # Test Results & Playwright
 /test-results/

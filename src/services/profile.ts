@@ -1,9 +1,16 @@
 /**
  * profile.ts — user profile + provider onboarding + account deactivation.
  *
- * Sprint 2: localStorage-backed mock (no backend endpoints yet). The public
- * function signatures stay async where a REST call will replace the local
- * read later, so swapping to api.ts touches only this file.
+ * HU-02: provider onboarding is backed by the real REST API
+ * (`PUT /api/users/me/provider-onboarding` + `GET /api/users/me`). Every
+ * successful call mirrors the returned `UserProfileResponse` into the
+ * localStorage caches, so the synchronous `getOnboardingStatus()` gate used by
+ * Navbar / login / dashboard pages keeps working unchanged.
+ *
+ * Field mapping to the backend (it stores no `especialidad`/`fotoUrl` column):
+ *   especialidad (free text) → idTipoProveedor (catalog id)
+ *   descripcion              → notasEspeciales
+ *   fotoUrl                  → removed (no backend column yet)
  */
 import {
   STORAGE_KEYS,
@@ -13,6 +20,8 @@ import {
   isProvider,
   currentToken,
 } from "./storage";
+import { getMe, onboardProvider } from "./user";
+import type { ProviderOnboardingRequest, UserProfileResponse } from "./types/api";
 import {
   listLocalReservas,
   getProviderReservations,
@@ -34,20 +43,30 @@ export interface UserProfile {
   notasEspeciales?: string | null;
 }
 
+/** Fields persisted by PUT /api/users/me/provider-onboarding. */
 export interface ProviderProfile {
   idUsuario: number;
-  /** Specialty (HU-02 mandatory). */
-  especialidad?: string;
-  descripcion?: string;
-  fotoUrl?: string;
+  /** Specialty as stored by the API: a numeric catalog id (HU-02). */
   idTipoProveedor?: number;
   /** Mirrors UserProfile.telefono so the onboarding gate sees one value. */
   telefono?: string;
+  /** API field `notasEspeciales` — shown as "special notes" in the form. */
+  notasEspeciales?: string;
 }
+
+/** Reasons a provider is not yet onboarded. */
+export type OnboardingGap = "especialidad" | "telefono";
 
 export interface OnboardingStatus {
   complete: boolean;
-  missing: ("especialidad" | "telefono")[];
+  missing: OnboardingGap[];
+}
+
+/** Payload accepted by the onboarding API (see `user.onboardProvider`). */
+export interface ProviderOnboardingPayload {
+  idTipoProveedor: number;
+  telefono?: string;
+  notasEspeciales?: string;
 }
 
 function seedProfile(): UserProfile | null {
@@ -89,6 +108,7 @@ export function updateProfile(patch: Partial<UserProfile>): UserProfile {
   return next;
 }
 
+/** Local provider cache. Trusted only when it belongs to the session user. */
 export function getProviderProfile(): ProviderProfile {
   const user = currentUser();
   if (!user) throw new Error("No active session");
@@ -99,23 +119,81 @@ export function getProviderProfile(): ProviderProfile {
   return fresh;
 }
 
-export function saveProviderProfile(patch: Partial<ProviderProfile>): ProviderProfile {
-  const current = getProviderProfile();
-  const next: ProviderProfile = { ...current, ...patch, idUsuario: current.id };
-  writeJSON(STORAGE_KEYS.providerProfile, next);
+/**
+ * Maps the API `UserProfileResponse` into the local profile + provider
+ * caches. Called after every successful read/write so the synchronous gate
+ * and form prefills always reflect server state.
+ */
+export function applyProviderResponse(remote: UserProfileResponse): ProviderProfile {
+  const user = currentUser();
+  if (!user) throw new Error("No active session");
+  const id = remote.idUsuario ?? user.id;
 
-  // Phone is shared with the personal-info form (perfil).
-  if (patch.telefono !== undefined) {
-    const profile = getProfile();
-    if (profile) updateProfile({ telefono: patch.telefono });
-  }
-  return next;
+  writeJSON<UserProfile>(STORAGE_KEYS.profile, {
+    idUsuario: id,
+    nombre: remote.nombre ?? "",
+    apellido: remote.apellido ?? "",
+    correo: remote.correo ?? "",
+    telefono: remote.telefono ?? "",
+    numeroDocumento: remote.numeroDocumento ?? "",
+    idTipoDocumento: remote.idTipoDocumento,
+    idCiudad: remote.idCiudad,
+    estadoCuenta: (remote.estadoCuenta as UserProfile["estadoCuenta"]) || "ACTIVA",
+    notasEspeciales: remote.notasEspeciales ?? null,
+  });
+
+  const provider: ProviderProfile = {
+    idUsuario: id,
+    idTipoProveedor: remote.idTipoProveedor ?? undefined,
+    telefono: remote.telefono ?? "",
+    notasEspeciales: remote.notasEspeciales ?? "",
+  };
+  writeJSON(STORAGE_KEYS.providerProfile, provider);
+  return provider;
 }
 
 /**
- * HU-02 gate: specialty + phone are mandatory before a provider can create
- * services or open the agenda. Stored records are only trusted when they
- * belong to the session user (profiles survive logout).
+ * HU-02 — loads GET /api/users/me and refreshes the local caches. Call it once
+ * after login (and on the onboarding view) so `getOnboardingStatus()` reports
+ * the real onboarding state instead of a stale local one.
+ */
+export async function hydrateProviderProfile(
+  token: string | null = currentToken()
+): Promise<ProviderProfile> {
+  const user = currentUser();
+  if (!user) throw new Error("No active session");
+  if (!token) throw new Error("Missing auth token");
+
+  const remote = await getMe(token);
+  return applyProviderResponse(remote);
+}
+
+/**
+ * HU-02 — persists the provider profile through
+ * PUT /api/users/me/provider-onboarding. Only `idTipoProveedor`, `telefono`
+ * and `notasEspeciales` are sent; `especialidad`/`fotoUrl` have no backend
+ * column and are therefore not persisted.
+ */
+export async function saveProviderProfile(
+  payload: ProviderOnboardingPayload
+): Promise<ProviderProfile> {
+  const token = currentToken();
+  if (!token) throw new Error("Missing auth token");
+
+  const body: ProviderOnboardingRequest = {
+    idTipoProveedor: payload.idTipoProveedor,
+    telefono: payload.telefono ?? "",
+    notasEspeciales: payload.notasEspeciales || undefined,
+  };
+
+  const remote = await onboardProvider(body, token);
+  return applyProviderResponse(remote);
+}
+
+/**
+ * HU-02 gate: provider type + phone are mandatory before a provider can create
+ * services or open the agenda. Backed by the local caches, which are refreshed
+ * from the API via hydrateProviderProfile().
  */
 export function getOnboardingStatus(): OnboardingStatus {
   if (!isProvider()) return { complete: true, missing: [] };
@@ -129,11 +207,11 @@ export function getOnboardingStatus(): OnboardingStatus {
   const ownProvider = provider && provider.idUsuario === user.id ? provider : null;
   const ownProfile = profile && profile.idUsuario === user.id ? profile : null;
 
-  const missing: ("especialidad" | "telefono")[] = [];
-  const especialidad = ownProvider?.especialidad?.trim();
+  const missing: OnboardingGap[] = [];
+  const idTipoProveedor = ownProvider?.idTipoProveedor;
   const telefono = (ownProvider?.telefono || ownProfile?.telefono || "").trim();
 
-  if (!especialidad) missing.push("especialidad");
+  if (idTipoProveedor === undefined || idTipoProveedor === null) missing.push("especialidad");
   if (!telefono) missing.push("telefono");
 
   return { complete: missing.length === 0, missing };

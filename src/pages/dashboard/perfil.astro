@@ -3,7 +3,7 @@ import Layout from "../../layouts/Layout.astro";
 import Navbar from "../../components/Navbar.astro";
 import LiquidGlass from "../../components/LiquidGlass.astro";
 import GlassModal from "../../components/GlassModal.astro";
-import { TIPOS_DOCUMENTO, CIUDADES } from "../../services/constants";
+import { TIPOS_DOCUMENTO, CIUDADES, TIPOS_PROVEEDOR } from "../../services/constants";
 
 const inputClass =
   "w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:border-white/30";
@@ -116,24 +116,31 @@ const saveBtn =
             </div>
 
             <div id="provider-incomplete" class="hidden mb-6 p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-300 text-sm">
-              Your provider profile is incomplete — specialty and phone are
+              Your provider profile is incomplete — provider type and phone are
               required to create services or open your agenda.
             </div>
 
             <form id="provider-form" novalidate>
               <div class="mb-4">
-                <label for="pp-specialty" class={labelClass}>Specialty *</label>
-                <input type="text" id="pp-specialty" required class={inputClass} />
+                <label for="pp-provider-type" class={labelClass}>Provider Type *</label>
+                <select id="pp-provider-type" required class={inputClass}>
+                  <option value="">— Select —</option>
+                  {
+                    TIPOS_PROVEEDOR.map((tipo) => (
+                      <option value={String(tipo.id)}>{tipo.nombre}</option>
+                    ))
+                  }
+                </select>
               </div>
 
               <div class="mb-4">
-                <label for="pp-description" class={labelClass}>Description</label>
-                <textarea id="pp-description" rows="3" class={`${inputClass} resize-none`}></textarea>
-              </div>
-
-              <div class="mb-4">
-                <label for="pp-photo" class={labelClass}>Profile Picture URL</label>
-                <input type="url" id="pp-photo" placeholder="https://example.com/photo.jpg" class={inputClass} />
+                <label for="pp-description" class={labelClass}>Special notes</label>
+                <textarea
+                  id="pp-description"
+                  rows="3"
+                  maxlength="255"
+                  class={`${inputClass} resize-none`}
+                ></textarea>
               </div>
 
               <p class="text-xs text-white/40 mb-6">
@@ -216,10 +223,12 @@ const saveBtn =
       getProviderProfile,
       saveProviderProfile,
       getOnboardingStatus,
+      hydrateProviderProfile,
       hasPendingReservations,
       deactivateAccount,
     } from "../../services/profile";
     import { currentToken, isProvider, clearSession } from "../../services/storage";
+    import { apiErrorMessage } from "../../services/api";
     import {
       showFormError,
       clearFormError,
@@ -229,7 +238,6 @@ const saveBtn =
       clearFields,
       focusFirstError,
       isCOPhone,
-      isHttpUrl,
       isBlank,
     } from "../../utils/validation";
     import { formatDateLabel } from "../../utils/dates";
@@ -268,7 +276,7 @@ const saveBtn =
       "pf-doc-number",
       "pf-city",
     ];
-    const PROVIDER_FIELDS = ["pp-specialty", "pp-description", "pp-photo"];
+    const PROVIDER_FIELDS = ["pp-provider-type", "pp-description"];
 
     function optionalNumber(value: string): number | undefined {
       return value === "" ? undefined : Number(value);
@@ -372,32 +380,48 @@ const saveBtn =
         // Provider card
         if (isProvider()) {
           providerCard.classList.remove("hidden");
-          const provider = getProviderProfile();
-          (document.getElementById("pp-specialty") as HTMLInputElement).value = provider.especialidad || "";
-          (document.getElementById("pp-description") as HTMLTextAreaElement).value = provider.descripcion || "";
-          (document.getElementById("pp-photo") as HTMLInputElement).value = provider.fotoUrl || "";
-          refreshProviderGate();
 
-          providerForm.addEventListener("submit", (e) => {
+          const providerTypeSelect =
+            document.getElementById("pp-provider-type") as HTMLSelectElement;
+          const notesArea = document.getElementById(
+            "pp-description"
+          ) as HTMLTextAreaElement;
+
+          /** Mirrors the API-backed provider profile into the form. */
+          const fillProviderForm = () => {
+            const provider = getProviderProfile();
+            providerTypeSelect.value = provider.idTipoProveedor
+              ? String(provider.idTipoProveedor)
+              : "";
+            notesArea.value = provider.notasEspeciales || "";
+            refreshProviderGate();
+          };
+
+          // Refresh from the API so the card reflects server state; fall back
+          // to the local cache when the backend is unreachable.
+          hydrateProviderProfile()
+            .catch(() => {})
+            .finally(fillProviderForm);
+
+          providerForm.addEventListener("submit", async (e) => {
             e.preventDefault();
             clearFormError(providerError);
             clearFormSuccess(providerSuccess);
             clearFields(PROVIDER_FIELDS);
 
-            const especialidad = (document.getElementById("pp-specialty") as HTMLInputElement).value.trim();
-            const descripcion = (document.getElementById("pp-description") as HTMLTextAreaElement).value.trim();
-            const fotoUrl = (document.getElementById("pp-photo") as HTMLInputElement).value.trim();
+            const idTipoProveedorRaw = providerTypeSelect.value.trim();
+            const notasEspeciales = notesArea.value.trim();
 
             const invalid: string[] = [];
             const messages: string[] = [];
 
-            if (isBlank(especialidad)) {
-              invalid.push("pp-specialty");
-              messages.push("Specialty is required.");
+            if (idTipoProveedorRaw === "") {
+              invalid.push("pp-provider-type");
+              messages.push("Provider type is required.");
             }
-            if (fotoUrl && !isHttpUrl(fotoUrl)) {
-              invalid.push("pp-photo");
-              messages.push("Profile picture must be a valid http(s) URL.");
+            if (notasEspeciales.length > 255) {
+              invalid.push("pp-description");
+              messages.push("Special notes must be 255 characters or fewer.");
             }
 
             if (invalid.length > 0) {
@@ -407,21 +431,37 @@ const saveBtn =
               return;
             }
 
+            // The backend requires a phone on this endpoint; it lives in the
+            // personal info form, so surface it when it is still missing.
+            const telefono = (
+              getProviderProfile().telefono || getProfile()?.telefono || ""
+            ).trim();
+            if (!telefono) {
+              markField("pf-phone", true);
+              showFormError(
+                providerError,
+                "Add your phone in Personal information first — it is required to save your provider profile."
+              );
+              focusFirstError(["pf-phone"]);
+              return;
+            }
+
             providerSubmit.disabled = true;
             providerSubmit.textContent = "Saving...";
 
             try {
-              saveProviderProfile({
-                especialidad,
-                descripcion: descripcion || undefined,
-                fotoUrl: fotoUrl || undefined,
+              await saveProviderProfile({
+                idTipoProveedor: Number(idTipoProveedorRaw),
+                telefono,
+                notasEspeciales: notasEspeciales || undefined,
               });
+              fillProviderForm();
               showFormSuccess(providerSuccess, "Provider profile saved.");
               refreshProviderGate();
             } catch (err) {
               showFormError(
                 providerError,
-                err instanceof Error ? err.message : "Could not save the profile"
+                apiErrorMessage(err, "Could not save the profile")
               );
             } finally {
               providerSubmit.disabled = false;
