@@ -24,3 +24,16 @@ pnpm-debug.log*
 .idea/
 .vercel
 .env*
+
+
+
+# Test Results & Playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
+# Vercel & Deployments
+/.vercel/
+
+*.log
