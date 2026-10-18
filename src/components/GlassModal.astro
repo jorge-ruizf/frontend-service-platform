@@ -1,0 +1,82 @@
+---
+/**
+ * GlassModal.astro
+ * Reusable modal shell (backdrop + LiquidGlass panel) used by the
+ * category-create, service-edit and account-deactivation flows.
+ *
+ * Usage:
+ *   <GlassModal id="edit-service" title="Edit Service">
+ *     ...form markup...
+ *   </GlassModal>
+ *
+ *   page script: document.getElementById("edit-service")!.classList.remove("hidden");
+ *
+ * The bundled script below closes any open modal via the ✕ button,
+ * backdrop click or ESC — pages never wire close handlers manually.
+ */
+import LiquidGlass from "./LiquidGlass.astro";
+
+interface Props {
+  /** Required DOM id (must be unique on the page). */
+  id: string;
+  title: string;
+  /** Panel width: sm = 24rem, md = 28rem (default), lg = 36rem. */
+  size?: "sm" | "md" | "lg";
+}
+
+const { id, title, size = "md" } = Astro.props;
+
+const sizeClass =
+  size === "sm" ? "max-w-sm" : size === "lg" ? "max-w-lg" : "max-w-md";
+---
+
+<div
+  id={id}
+  class="glass-modal hidden fixed inset-0 z-[60] items-center justify-center p-4"
+  role="dialog"
+  aria-modal="true"
+  aria-label={title}
+>
+  <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" data-modal-close></div>
+
+  <div class={`relative w-full ${sizeClass} max-h-[90vh] overflow-y-auto`}>
+    <LiquidGlass radius={16} depth={30} blur={5} backgroundColor="rgba(255,255,255,0.05)">
+      <div class="p-6 sm:p-8">
+        <div class="flex items-start justify-between gap-4 mb-6">
+          <h2 class="text-xl font-bold text-white">{title}</h2>
+          <button
+            type="button"
+            class="text-white/50 hover:text-white transition-colors shrink-0"
+            aria-label="Close dialog"
+            data-modal-close
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <slot />
+      </div>
+    </LiquidGlass>
+  </div>
+</div>
+
+<script>
+  function closeModal(modal: Element) {
+    modal.classList.add("hidden");
+  }
+
+  document.addEventListener("click", (e) => {
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+    const closer = target.closest("[data-modal-close]");
+    if (!closer) return;
+    const modal = closer.closest(".glass-modal");
+    if (modal) closeModal(modal);
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    document.querySelectorAll(".glass-modal:not(.hidden)").forEach(closeModal);
+  });
+</script>

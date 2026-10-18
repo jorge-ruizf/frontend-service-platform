@@ -88,9 +88,24 @@ import GlassSelect from "../components/GlassSelect.astro";
 
           <form id="booking-form">
             <input type="hidden" id="booking-service-id" />
+            <input type="hidden" id="booking-slot" />
 
             <div class="mb-4">
-              <GlassInput id="booking-time" type="time" label="Start Time (HH:mm)" required />
+              <GlassInput id="booking-date" type="date" label="Date" required />
+            </div>
+
+            <div id="booking-slots-group" class="hidden mb-4">
+              <p class="text-sm text-white/50 mb-2">Available times</p>
+              <div
+                id="booking-slots"
+                class="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-52 overflow-y-auto"
+              >
+              </div>
+              <p id="booking-slots-empty" class="hidden text-white/40 text-sm py-2"></p>
+              <div class="flex flex-wrap gap-x-4 gap-y-1 mt-3 text-xs text-white/40">
+                <span><span class="inline-block w-2 h-2 rounded-full bg-white/70 mr-1"></span>Available</span>
+                <span><span class="inline-block w-2 h-2 rounded-full bg-white/20 mr-1"></span>Booked / blocked</span>
+              </div>
             </div>
 
             <div id="booking-error" class="hidden mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm"></div>
@@ -109,8 +124,16 @@ import GlassSelect from "../components/GlassSelect.astro";
   </section>
 
   <script>
-    import { getServices } from "../services/services";
+    import {
+      getServices,
+      inactiveCatalogIds,
+      localCatalogAdditions,
+    } from "../services/services";
     import { createReservation } from "../services/reservations";
+    import { getAvailability, slotLabel } from "../services/availability";
+    import { currentToken, isClient } from "../services/storage";
+    import { todayISO } from "../utils/dates";
+    import { showFormError, clearFormError } from "../utils/validation";
 
     const grid = document.getElementById("services-grid")!;
     const loading = document.getElementById("loading")!;
@@ -129,7 +152,11 @@ import GlassSelect from "../components/GlassSelect.astro";
     const bookingForm = document.getElementById("booking-form") as HTMLFormElement;
     const bookingServiceId = document.getElementById("booking-service-id") as HTMLInputElement;
     const bookingServiceName = document.getElementById("booking-service-name")!;
-    const bookingTime = document.getElementById("booking-time") as HTMLInputElement;
+    const bookingDate = document.getElementById("booking-date") as HTMLInputElement;
+    const bookingSlot = document.getElementById("booking-slot") as HTMLInputElement;
+    const bookingSlotsGroup = document.getElementById("booking-slots-group")!;
+    const bookingSlots = document.getElementById("booking-slots")!;
+    const bookingSlotsEmpty = document.getElementById("booking-slots-empty")!;
     const bookingError = document.getElementById("booking-error")!;
     const bookingSuccess = document.getElementById("booking-success")!;
     const bookingSubmit = document.getElementById("booking-submit") as HTMLButtonElement;
@@ -137,10 +164,16 @@ import GlassSelect from "../components/GlassSelect.astro";
     let currentPage = 0;
     let totalPages = 0;
 
-    const token = localStorage.getItem("jwt");
-    const userRaw = localStorage.getItem("user");
-    const user = userRaw ? JSON.parse(userRaw) : null;
-    const isClient = user && (user.rol === "Cliente" || user.rol === "CLIENTE");
+    const token = currentToken();
+    const client = isClient();
+
+    /** Service context of the panel currently open (HU-14 slot math). */
+    let currentService: {
+      id: number;
+      idProveedor: number;
+      duracion: number;
+      nombre: string;
+    } | null = null;
 
     function formatPrice(price: number): string {
       return new Intl.NumberFormat("es-CO", {
@@ -164,9 +197,10 @@ import GlassSelect from "../components/GlassSelect.astro";
       categoria: string;
       duracion: number;
       precio: number;
+      idProveedor: number;
     }) {
-      const bookButton = isClient
-        ? `<button class="book-btn mt-4 w-full py-2 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all text-sm font-medium" data-id="${service.id}" data-name="${service.nombre}">Book Service</button>`
+      const bookButton = client
+        ? `<button class="book-btn mt-4 w-full py-2 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all text-sm font-medium" data-id="${service.id}" data-name="${service.nombre}" data-provider="${service.idProveedor}" data-duration="${service.duracion}">Book Service</button>`
         : "";
 
       return `
@@ -193,12 +227,87 @@ import GlassSelect from "../components/GlassSelect.astro";
       `;
     }
 
-    function openBooking(serviceId: number, serviceName: string) {
+    function slotChipClass(estado: string): string {
+      if (estado === "DISPONIBLE") {
+        return "slot-btn px-2 py-1.5 rounded-lg bg-white/10 text-white/85 hover:bg-white/20 text-sm transition-all";
+      }
+      return "px-2 py-1.5 rounded-lg bg-white/5 text-white/25 text-sm cursor-not-allowed line-through";
+    }
+
+    /** HU-14 — renders the slot grid, disabling booked/blocked/past slots. */
+    function renderSlots() {
+      bookingSlot.value = "";
+
+      if (!currentService || !bookingDate.value) {
+        bookingSlotsGroup.classList.add("hidden");
+        return;
+      }
+
+      const slots = getAvailability(currentService, bookingDate.value);
+      bookingSlotsGroup.classList.remove("hidden");
+      bookingSlots.innerHTML = "";
+
+      if (slots.length === 0) {
+        bookingSlotsEmpty.textContent =
+          "This provider does not offer services on this date.";
+        bookingSlotsEmpty.classList.remove("hidden");
+        return;
+      }
+
+      const openCount = slots.filter((s) => s.estado === "DISPONIBLE").length;
+      if (openCount === 0) {
+        bookingSlotsEmpty.textContent = "No open slots left on this date.";
+        bookingSlotsEmpty.classList.remove("hidden");
+      } else {
+        bookingSlotsEmpty.classList.add("hidden");
+      }
+
+      bookingSlots.innerHTML = slots
+        .map((s) => {
+          const selectable = s.estado === "DISPONIBLE";
+          return `<button
+            type="button"
+            class="${slotChipClass(s.estado)}"
+            data-hora="${s.hora}"
+            ${selectable ? "" : "disabled"}
+            title="${slotLabel(s.estado)}"
+          >${s.hora}</button>`;
+        })
+        .join("");
+    }
+
+    bookingSlots.addEventListener("click", (e) => {
+      const btn = (e.target as HTMLElement).closest(".slot-btn") as HTMLElement | null;
+      if (!btn || btn.hasAttribute("disabled")) return;
+
+      bookingSlots.querySelectorAll(".slot-btn").forEach((el) => {
+        el.classList.remove("ring-1", "ring-white", "bg-white/25");
+      });
+      btn.classList.add("ring-1", "ring-white", "bg-white/25");
+      bookingSlot.value = btn.getAttribute("data-hora") || "";
+      clearFormError(bookingError);
+    });
+
+    bookingDate.addEventListener("change", renderSlots);
+
+    function openBooking(
+      serviceId: number,
+      serviceName: string,
+      providerId: number,
+      duration: number
+    ) {
+      currentService = {
+        id: serviceId,
+        idProveedor: providerId,
+        duracion: duration || 60,
+        nombre: serviceName,
+      };
       bookingServiceId.value = String(serviceId);
       bookingServiceName.textContent = `Service: ${serviceName}`;
-      bookingTime.value = "";
-      bookingError.classList.add("hidden");
+      if (!bookingDate.value) bookingDate.value = todayISO();
+      clearFormError(bookingError);
       bookingSuccess.classList.add("hidden");
+      renderSlots();
       panel.classList.remove("hidden");
       panel.scrollIntoView({ behavior: "smooth", block: "center" });
     }
@@ -206,6 +315,8 @@ import GlassSelect from "../components/GlassSelect.astro";
     function closeBooking() {
       panel.classList.add("hidden");
     }
+
+    bookingDate.min = todayISO();
 
     async function loadServices(page = 0) {
       loading.classList.remove("hidden");
@@ -228,12 +339,23 @@ import GlassSelect from "../components/GlassSelect.astro";
 
         loading.classList.add("hidden");
 
-        if (data.content.length === 0) {
+        // HU-11: services inactivated by their provider leave the catalog.
+        const hidden = inactiveCatalogIds();
+        let list = data.content.filter((s) => !hidden.has(s.id));
+
+        if (page === 0) {
+          const additions = localCatalogAdditions().filter(
+            (a) => !list.some((x) => x.id === a.id) && !hidden.has(a.id)
+          );
+          if (additions.length > 0) list = [...list, ...additions];
+        }
+
+        if (list.length === 0) {
           emptyState.classList.remove("hidden");
           return;
         }
 
-        grid.innerHTML = data.content.map(renderCard).join("");
+        grid.innerHTML = list.map(renderCard).join("");
         currentPage = data.number;
         totalPages = data.totalPages;
 
@@ -248,11 +370,32 @@ import GlassSelect from "../components/GlassSelect.astro";
           btn.addEventListener("click", () => {
             const id = Number(btn.getAttribute("data-id"));
             const name = btn.getAttribute("data-name") || "";
-            openBooking(id, name);
+            const providerId = Number(btn.getAttribute("data-provider"));
+            const duration = Number(btn.getAttribute("data-duration"));
+            openBooking(id, name, providerId, duration);
           });
         });
-      } catch (err) {
+      } catch {
         loading.classList.add("hidden");
+
+        // API offline → render locally created services (demo mode).
+        const local = localCatalogAdditions().filter(
+          (s) => !inactiveCatalogIds().has(s.id)
+        );
+        if (local.length > 0) {
+          grid.innerHTML = local.map(renderCard).join("");
+          grid.querySelectorAll(".book-btn").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const id = Number(btn.getAttribute("data-id"));
+              const name = btn.getAttribute("data-name") || "";
+              const providerId = Number(btn.getAttribute("data-provider"));
+              const duration = Number(btn.getAttribute("data-duration"));
+              openBooking(id, name, providerId, duration);
+            });
+          });
+          return;
+        }
+
         emptyState.innerHTML = `
           <p class="text-red-400 text-lg mb-2">Failed to load services</p>
           <p class="text-white/40 text-sm">Make sure the backend is running at ${import.meta.env.PUBLIC_API_URL}</p>
@@ -264,7 +407,10 @@ import GlassSelect from "../components/GlassSelect.astro";
     async function loadCategories() {
       try {
         const data = await getServices({ size: 100 });
-        const categories = [...new Set(data.content.map((s) => s.categoria))].sort();
+        const hidden = inactiveCatalogIds();
+        const categories = [...new Set(
+          data.content.filter((s) => !hidden.has(s.id)).map((s) => s.categoria)
+        )].sort();
         categories.forEach((cat) => {
           const opt = document.createElement("option");
           opt.value = cat;
@@ -284,26 +430,46 @@ import GlassSelect from "../components/GlassSelect.astro";
 
     bookingForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      bookingError.classList.add("hidden");
+      clearFormError(bookingError);
       bookingSuccess.classList.add("hidden");
+
+      const fecha = bookingDate.value;
+      const hora = bookingSlot.value;
+
+      if (!currentService || !fecha || !hora) {
+        showFormError(bookingError, "Select an available time slot first.");
+        return;
+      }
+
       bookingSubmit.disabled = true;
       bookingSubmit.textContent = "Booking...";
 
       try {
-        await createReservation(
+        const result = await createReservation(
           {
             idServicio: Number(bookingServiceId.value),
-            fechaInicio: bookingTime.value,
+            fechaInicio: hora,
           },
-          token!
+          token!,
+          {
+            fecha,
+            idProveedor: currentService.idProveedor,
+            duracion: currentService.duracion,
+            servicioNombre: currentService.nombre,
+          }
         );
 
-        bookingSuccess.textContent = "Booking confirmed!";
+        bookingSuccess.textContent = result.demo
+          ? "Booking confirmed (demo — saved locally, API offline)!"
+          : "Booking confirmed!";
         bookingSuccess.classList.remove("hidden");
-        setTimeout(closeBooking, 1500);
+        renderSlots();
+        setTimeout(closeBooking, 1800);
       } catch (err) {
-        bookingError.textContent = err instanceof Error ? err.message : "Booking failed";
-        bookingError.classList.remove("hidden");
+        showFormError(
+          bookingError,
+          err instanceof Error ? err.message : "Booking failed"
+        );
       } finally {
         bookingSubmit.disabled = false;
         bookingSubmit.textContent = "Confirm Booking";

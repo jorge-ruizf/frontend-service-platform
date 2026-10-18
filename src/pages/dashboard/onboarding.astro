@@ -1,0 +1,246 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import Navbar from "../../components/Navbar.astro";
+import LiquidGlass from "../../components/LiquidGlass.astro";
+
+const inputClass =
+  "w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:border-white/30";
+const labelClass = "block text-sm text-white/60 mb-1";
+---
+
+<Layout title="Provider Onboarding">
+  <Navbar />
+  <main class="pt-28 px-6 pb-16 max-w-3xl mx-auto">
+
+    <div id="auth-guard" class="hidden">
+      <div class="text-center py-20">
+        <p class="text-white/50 text-lg mb-4">
+          You must be signed in as a Provider to access this page.
+        </p>
+        <a href="/login" class="px-6 py-2 bg-white text-black font-medium rounded-full transition-all hover:bg-white/90">
+          Sign In
+        </a>
+      </div>
+    </div>
+
+    <div id="onboarding-content" class="hidden">
+      <div class="mb-8">
+        <p class="text-xs uppercase tracking-wider text-amber-300/80 mb-2">Step 1 of 1</p>
+        <h1 class="text-3xl font-bold mb-2">Set up your provider profile</h1>
+        <p class="text-white/50">
+          Your specialty and phone are required before you can create services
+          or manage your agenda. Description and photo are optional.
+        </p>
+      </div>
+
+      <!-- Onboarding completion summary -->
+      <div id="status-banner" class="hidden mb-6 p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-300 text-sm"></div>
+
+      <LiquidGlass radius={16} depth={30} blur={5} backgroundColor="rgba(255,255,255,0.05)">
+        <div class="p-8">
+          <form id="onboarding-form" novalidate>
+
+            <div class="mb-4">
+              <label for="ob-specialty" class={labelClass}>Specialty *</label>
+              <input
+                type="text"
+                id="ob-specialty"
+                required
+                placeholder="e.g. Dentista, Electricista"
+                class={inputClass}
+              />
+            </div>
+
+            <div class="mb-4">
+              <label for="ob-phone" class={labelClass}>Phone *</label>
+              <input
+                type="tel"
+                id="ob-phone"
+                required
+                inputmode="numeric"
+                placeholder="3001234567"
+                class={inputClass}
+              />
+              <p class="text-xs text-white/40 mt-1">10 digits.</p>
+            </div>
+
+            <div class="mb-4">
+              <label for="ob-description" class={labelClass}>Description</label>
+              <textarea
+                id="ob-description"
+                rows="3"
+                placeholder="Describe your experience and the services you offer..."
+                class={`${inputClass} resize-none`}
+              ></textarea>
+            </div>
+
+            <div class="mb-6">
+              <label for="ob-photo" class={labelClass}>Profile Picture URL</label>
+              <input
+                type="url"
+                id="ob-photo"
+                placeholder="https://example.com/photo.jpg"
+                class={inputClass}
+              />
+            </div>
+
+            <div
+              id="form-error"
+              class="hidden mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm"
+            ></div>
+            <div
+              id="form-success"
+              class="hidden mb-4 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm"
+            ></div>
+
+            <div class="flex flex-col sm:flex-row gap-3">
+              <button
+                type="submit"
+                id="ob-submit"
+                class="flex-1 bg-white text-black font-medium py-2 rounded-full transition-all hover:bg-white/90 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Save profile
+              </button>
+              <a
+                href="/dashboard/perfil"
+                class="flex-1 text-center px-4 py-2 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all font-medium"
+              >
+                Go to Profile
+              </a>
+            </div>
+
+          </form>
+        </div>
+      </LiquidGlass>
+    </div>
+  </main>
+
+  <script>
+    import { saveProviderProfile, getProviderProfile, getOnboardingStatus, getProfile } from "../../services/profile";
+    import { isProvider, currentToken } from "../../services/storage";
+    import { TIPOS_PROVEEDOR, labelOf } from "../../services/constants";
+    import {
+      showFormError,
+      clearFormError,
+      showFormSuccess,
+      markField,
+      clearFields,
+      focusFirstError,
+      isCOPhone,
+      isHttpUrl,
+      isBlank,
+    } from "../../utils/validation";
+
+    const guard = document.getElementById("auth-guard")!;
+    const content = document.getElementById("onboarding-content")!;
+    const statusBanner = document.getElementById("status-banner")!;
+    const form = document.getElementById("onboarding-form") as HTMLFormElement;
+    const errorBox = document.getElementById("form-error");
+    const successBox = document.getElementById("form-success");
+    const submitBtn = document.getElementById("ob-submit") as HTMLButtonElement;
+
+    const specialtyInput = document.getElementById("ob-specialty") as HTMLInputElement;
+    const phoneInput = document.getElementById("ob-phone") as HTMLInputElement;
+    const descriptionInput = document.getElementById("ob-description") as HTMLTextAreaElement;
+    const photoInput = document.getElementById("ob-photo") as HTMLInputElement;
+
+    const FIELD_IDS = ["ob-specialty", "ob-phone", "ob-description", "ob-photo"];
+
+    if (!currentToken() || !isProvider()) {
+      guard.classList.remove("hidden");
+    } else {
+      content.classList.remove("hidden");
+
+      const provider = getProviderProfile();
+      const profile = getProfile();
+
+      // Prefill: specialty label from registration type when known,
+      // phone from the personal-info record.
+      if (provider.especialidad) {
+        specialtyInput.value = provider.especialidad;
+      } else if (provider.idTipoProveedor) {
+        specialtyInput.value = labelOf(TIPOS_PROVEEDOR, provider.idTipoProveedor);
+      }
+      phoneInput.value = provider.telefono || profile?.telefono || "";
+      descriptionInput.value = provider.descripcion || "";
+      photoInput.value = provider.fotoUrl || "";
+
+      const status = getOnboardingStatus();
+      if (!status.complete) {
+        statusBanner.textContent = `Still required: ${status.missing.join(", ")}.`;
+        statusBanner.classList.remove("hidden");
+      } else {
+        statusBanner.textContent =
+          "Your profile is complete. You can edit these fields at any time.";
+        statusBanner.classList.remove("hidden");
+        statusBanner.classList.replace("bg-amber-500/10", "bg-emerald-500/10");
+        statusBanner.classList.replace("border-amber-500/20", "border-emerald-500/20");
+        statusBanner.classList.replace("text-amber-300", "text-emerald-400");
+      }
+
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        clearFormError(errorBox);
+        clearFields(FIELD_IDS);
+
+        const especialidad = specialtyInput.value.trim();
+        const telefono = phoneInput.value.trim();
+        const descripcion = descriptionInput.value.trim();
+        const fotoUrl = photoInput.value.trim();
+
+        const invalid: string[] = [];
+        const messages: string[] = [];
+
+        if (isBlank(especialidad)) {
+          invalid.push("ob-specialty");
+          messages.push("Specialty is required.");
+        }
+        if (isBlank(telefono)) {
+          invalid.push("ob-phone");
+          messages.push("Phone is required.");
+        } else if (!isCOPhone(telefono)) {
+          invalid.push("ob-phone");
+          messages.push("Phone must be exactly 10 digits.");
+        }
+        if (fotoUrl && !isHttpUrl(fotoUrl)) {
+          invalid.push("ob-photo");
+          messages.push("Profile picture must be a valid http(s) URL.");
+        }
+
+        if (invalid.length > 0) {
+          invalid.forEach((id) => markField(id, true));
+          showFormError(errorBox, messages[0]);
+          focusFirstError(invalid);
+          return;
+        }
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Saving...";
+
+        try {
+          saveProviderProfile({
+            especialidad,
+            telefono,
+            descripcion: descripcion || undefined,
+            fotoUrl: fotoUrl || undefined,
+          });
+
+          showFormSuccess(
+            successBox,
+            "Profile saved! Redirecting to your services..."
+          );
+          setTimeout(() => {
+            window.location.href = "/dashboard/servicios";
+          }, 1200);
+        } catch (err) {
+          showFormError(
+            errorBox,
+            err instanceof Error ? err.message : "Could not save the profile"
+          );
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Save profile";
+        }
+      });
+    }
+  </script>
+</Layout>

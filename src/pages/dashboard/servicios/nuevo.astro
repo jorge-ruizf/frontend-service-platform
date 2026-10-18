@@ -17,13 +17,29 @@ import LiquidGlass from "../../../components/LiquidGlass.astro";
       </div>
     </div>
 
+    <!-- HU-02 gate: specialty + phone required before creating services -->
+    <div id="onboarding-guard" class="hidden">
+      <div class="text-center py-20 max-w-md mx-auto">
+        <p class="text-amber-300 text-lg mb-3">Complete your provider profile first.</p>
+        <p class="text-white/50 mb-6">
+          Your specialty and phone are mandatory before you can create services.
+        </p>
+        <a
+          href="/dashboard/onboarding"
+          class="px-6 py-2 bg-white text-black font-medium rounded-full transition-all hover:bg-white/90"
+        >
+          Complete profile
+        </a>
+      </div>
+    </div>
+
     <div id="form-content" class="hidden">
 
-      <a href="/" class="inline-flex items-center text-white/50 hover:text-white mb-6 transition-colors">
+      <a href="/dashboard/servicios" class="inline-flex items-center text-white/50 hover:text-white mb-6 transition-colors">
         <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
         </svg>
-        Back to Catalog
+        Back to My Services
       </a>
 
       <div class="mb-8">
@@ -63,10 +79,12 @@ import LiquidGlass from "../../../components/LiquidGlass.astro";
                 <input
                   type="text"
                   id="svc-category"
+                  list="category-list"
                   required
                   placeholder="e.g. Hogar, Tecnologia"
                   class="w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:border-white/30"
                 />
+                <datalist id="category-list"></datalist>
               </div>
               <div>
                 <label for="svc-duration" class="block text-sm text-white/60 mb-1">Duration (minutes)</label>
@@ -127,28 +145,38 @@ import LiquidGlass from "../../../components/LiquidGlass.astro";
   </main>
 
   <script>
-    import { createService } from "../../../services/services";
+    import { createMyService } from "../../../services/services";
+    import { categoryNames } from "../../../services/categories";
+    import { currentToken, isProvider } from "../../../services/storage";
+    import { getOnboardingStatus } from "../../../services/profile";
 
     const authGuard = document.getElementById("auth-guard")!;
+    const onboardingGuard = document.getElementById("onboarding-guard")!;
     const formContent = document.getElementById("form-content")!;
     const form = document.getElementById("create-service-form") as HTMLFormElement;
     const errorDiv = document.getElementById("form-error")!;
     const successDiv = document.getElementById("form-success")!;
     const submitBtn = document.getElementById("submit-btn") as HTMLButtonElement;
 
-    const token = localStorage.getItem("jwt");
-    const userRaw = localStorage.getItem("user");
-    const user = userRaw ? JSON.parse(userRaw) : null;
+    const token = currentToken();
 
-    const isProvider = user && (
-      user.rol === "Proveedor de Servicios" ||
-      user.rol === "PROVEEDOR"
-    );
-
-    if (!token || !isProvider) {
+    if (!token || !isProvider()) {
       authGuard.classList.remove("hidden");
+    } else if (!getOnboardingStatus().complete) {
+      // HU-02: block service creation until specialty + phone exist.
+      onboardingGuard.classList.remove("hidden");
     } else {
       formContent.classList.remove("hidden");
+
+      // HU-07: category suggestions come from the managed category list.
+      const datalist = document.getElementById("category-list");
+      if (datalist) {
+        categoryNames().forEach((name) => {
+          const option = document.createElement("option");
+          option.value = name;
+          datalist.appendChild(option);
+        });
+      }
 
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -167,15 +195,18 @@ import LiquidGlass from "../../../components/LiquidGlass.astro";
         };
 
         try {
-          await createService(data, token!);
+          const created = await createMyService(data, token!);
 
-          successDiv.textContent = "Service created successfully! Redirecting...";
+          successDiv.textContent =
+            created.id < 0
+              ? "Service saved locally (API offline). Redirecting..."
+              : "Service created successfully! Redirecting...";
           successDiv.classList.remove("hidden");
           form.reset();
 
           setTimeout(() => {
-            window.location.href = "/";
-          }, 2000);
+            window.location.href = "/dashboard/servicios";
+          }, 1500);
         } catch (err) {
           errorDiv.textContent = err instanceof Error ? err.message : "Failed to create service";
           errorDiv.classList.remove("hidden");

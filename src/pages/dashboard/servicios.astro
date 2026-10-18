@@ -1,0 +1,428 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import Navbar from "../../components/Navbar.astro";
+import LiquidGlass from "../../components/LiquidGlass.astro";
+import GlassModal from "../../components/GlassModal.astro";
+
+const inputClass =
+  "w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:border-white/30";
+const labelClass = "block text-sm text-white/60 mb-1";
+const primaryBtn =
+  "px-5 py-2 bg-white text-black font-medium rounded-full transition-all hover:bg-white/90 disabled:opacity-50 disabled:cursor-not-allowed";
+const ghostBtn =
+  "px-5 py-2 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all font-medium";
+---
+
+<Layout title="My Services">
+  <Navbar />
+  <main class="pt-28 px-6 pb-16 max-w-7xl mx-auto">
+
+    <div id="auth-guard" class="hidden">
+      <div class="text-center py-20">
+        <p class="text-white/50 text-lg mb-4">You must be signed in as a Provider to access this page.</p>
+        <a href="/login" class="px-6 py-2 bg-white text-black font-medium rounded-full transition-all hover:bg-white/90">
+          Sign In
+        </a>
+      </div>
+    </div>
+
+    <!-- HU-02 gate -->
+    <div id="onboarding-guard" class="hidden">
+      <div class="text-center py-20 max-w-md mx-auto">
+        <p class="text-amber-300 text-lg mb-3">Complete your provider profile first.</p>
+        <p class="text-white/50 mb-6">
+          Your specialty and phone are required before you can manage services.
+        </p>
+        <a href="/dashboard/onboarding" class="px-6 py-2 bg-white text-black font-medium rounded-full transition-all hover:bg-white/90">
+          Complete profile
+        </a>
+      </div>
+    </div>
+
+    <div id="services-content" class="hidden">
+
+      <div class="flex flex-wrap items-start justify-between gap-4 mb-8">
+        <div>
+          <h1 class="text-3xl font-bold mb-2">My Services</h1>
+          <p class="text-white/50">Create categories, edit your services and control their visibility.</p>
+        </div>
+        <div class="flex flex-wrap gap-3">
+          <button id="open-category-modal" class={ghostBtn}>+ New Category</button>
+          <a href="/dashboard/servicios/nuevo" class={primaryBtn}>+ New Service</a>
+        </div>
+      </div>
+
+      <div id="page-message" class="hidden mb-6 p-3 rounded-lg text-sm"></div>
+
+      <div id="loading" class="text-center py-20 text-white/50">Loading your services...</div>
+
+      <div id="empty-state" class="hidden text-center py-20">
+        <p class="text-white/40 text-lg mb-4">You have no services yet.</p>
+        <a href="/dashboard/servicios/nuevo" class="inline-block px-6 py-2 bg-white text-black font-medium rounded-full transition-all hover:bg-white/90">
+          Create your first service
+        </a>
+      </div>
+
+      <div id="table-wrapper" class="hidden overflow-x-auto">
+        <table class="w-full text-left">
+          <thead>
+            <tr class="border-b border-white/10">
+              <th class="py-3 px-4 text-sm font-medium text-white/50">Service</th>
+              <th class="py-3 px-4 text-sm font-medium text-white/50">Duration</th>
+              <th class="py-3 px-4 text-sm font-medium text-white/50">Price</th>
+              <th class="py-3 px-4 text-sm font-medium text-white/50">Status</th>
+              <th class="py-3 px-4 text-sm font-medium text-white/50 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="services-table-body"></tbody>
+        </table>
+      </div>
+
+      <div id="categories-section" class="mt-12">
+        <h2 class="text-xl font-bold text-white mb-4">Categories</h2>
+        <div id="categories-list" class="flex flex-wrap gap-2"></div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- HU-07: create category -->
+  <GlassModal id="category-modal" title="New category" size="sm">
+    <form id="category-form" novalidate>
+      <div class="mb-4">
+        <label for="cat-name" class={labelClass}>Category name *</label>
+        <input type="text" id="cat-name" required placeholder="e.g. Hogar" class={inputClass} />
+      </div>
+      <div id="category-error" class="hidden mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm"></div>
+      <div id="category-success" class="hidden mb-4 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm"></div>
+      <div class="flex gap-3">
+        <button type="button" data-modal-close class={`${ghostBtn} flex-1`}>Cancel</button>
+        <button type="submit" id="category-submit" class={`${primaryBtn} flex-1`}>Create</button>
+      </div>
+    </form>
+  </GlassModal>
+
+  <!-- HU-10: edit service -->
+  <GlassModal id="edit-modal" title="Edit service" size="md">
+    <p id="edit-service-name" class="text-white/60 text-sm mb-5"></p>
+    <form id="edit-form" novalidate>
+      <div class="mb-4">
+        <label for="edit-description" class={labelClass}>Description *</label>
+        <textarea id="edit-description" rows="3" required class={`${inputClass} resize-none`}></textarea>
+      </div>
+      <div class="grid grid-cols-2 gap-4 mb-4">
+        <div>
+          <label for="edit-duration" class={labelClass}>Duration (min) *</label>
+          <input type="number" id="edit-duration" required min="1" class={inputClass} />
+        </div>
+        <div>
+          <label for="edit-price" class={labelClass}>Price (COP) *</label>
+          <input type="number" id="edit-price" required min="0" step="1000" class={inputClass} />
+        </div>
+      </div>
+      <div id="edit-error" class="hidden mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm"></div>
+      <div id="edit-success" class="hidden mb-4 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm"></div>
+      <div class="flex gap-3">
+        <button type="button" data-modal-close class={`${ghostBtn} flex-1`}>Cancel</button>
+        <button type="submit" id="edit-submit" class={`${primaryBtn} flex-1`}>Save changes</button>
+      </div>
+    </form>
+  </GlassModal>
+
+  <script>
+    import {
+      syncMyServices,
+      listMyServices,
+      updateMyService,
+      toggleServiceActive,
+      type Service,
+    } from "../../services/services";
+    import { createCategory, listCategories } from "../../services/categories";
+    import { currentToken, currentUser, isProvider } from "../../services/storage";
+    import { getOnboardingStatus } from "../../services/profile";
+    import {
+      showFormError,
+      clearFormError,
+      showFormSuccess,
+      clearFormSuccess,
+      markField,
+      clearFields,
+      focusFirstError,
+      isBlank,
+      minChars,
+    } from "../../utils/validation";
+
+    const authGuard = document.getElementById("auth-guard")!;
+    const onboardingGuard = document.getElementById("onboarding-guard")!;
+    const content = document.getElementById("services-content")!;
+    const loading = document.getElementById("loading")!;
+    const emptyState = document.getElementById("empty-state")!;
+    const tableWrapper = document.getElementById("table-wrapper")!;
+    const tbody = document.getElementById("services-table-body")!;
+    const pageMessage = document.getElementById("page-message")!;
+    const categoriesList = document.getElementById("categories-list")!;
+
+    const token = currentToken();
+    const user = currentUser();
+
+    function escapeHtml(value: string): string {
+      return value
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function formatPrice(price: number): string {
+      return new Intl.NumberFormat("es-CO", {
+        style: "currency",
+        currency: "COP",
+        minimumFractionDigits: 0,
+      }).format(price);
+    }
+
+    function showMessage(kind: "error" | "success", text: string) {
+      pageMessage.textContent = text;
+      pageMessage.className = `mb-6 p-3 rounded-lg text-sm ${
+        kind === "error"
+          ? "bg-red-500/10 border border-red-500/20 text-red-400"
+          : "bg-emerald-500/10 border border-emerald-500/20 text-emerald-400"
+      }`;
+    }
+
+    function renderCategories() {
+      const cats = listCategories();
+      categoriesList.innerHTML = cats
+        .map(
+          (c) => `
+            <span class="text-xs px-3 py-1 rounded-full bg-white/10 text-white/70 border border-white/10">
+              ${escapeHtml(c.nombre)}
+              ${c.origen === "local" ? '<span class="text-emerald-400 ml-1">•</span>' : ""}
+            </span>
+          `
+        )
+        .join("");
+    }
+
+    function renderServices() {
+      const services = listMyServices(user!.id);
+
+      if (services.length === 0) {
+        loading.classList.add("hidden");
+        tableWrapper.classList.add("hidden");
+        emptyState.classList.remove("hidden");
+        return;
+      }
+
+      emptyState.classList.add("hidden");
+      tableWrapper.classList.remove("hidden");
+      tbody.innerHTML = services
+        .map((s: Service) => {
+          const badge = s.activo
+            ? '<span class="text-emerald-400 text-sm font-medium px-2 py-1 rounded-full bg-emerald-400/10">Active</span>'
+            : '<span class="text-red-400 text-sm font-medium px-2 py-1 rounded-full bg-red-400/10">Inactive</span>';
+          const toggleLabel = s.activo ? "Inactivate" : "Activate";
+          return `
+            <tr class="border-b border-white/5 hover:bg-white/5 transition-colors">
+              <td class="py-3 px-4">
+                <p class="text-white font-medium">${escapeHtml(s.nombre)}</p>
+                <span class="text-xs px-2 py-0.5 rounded-full bg-white/10 text-white/60">${escapeHtml(s.categoria)}</span>
+              </td>
+              <td class="py-3 px-4 text-white/60">${s.duracion} min</td>
+              <td class="py-3 px-4 text-white/80">${formatPrice(s.precio)}</td>
+              <td class="py-3 px-4">${badge}</td>
+              <td class="py-3 px-4 text-right whitespace-nowrap">
+                <button class="edit-btn text-sm text-white/60 hover:text-white px-3 py-1 rounded-full border border-white/10 hover:bg-white/10 transition-all" data-id="${s.id}">Edit</button>
+                <button class="toggle-btn text-sm px-3 py-1 rounded-full border transition-all ${
+                  s.activo
+                    ? "text-red-300 border-red-400/30 hover:bg-red-400/10"
+                    : "text-emerald-300 border-emerald-400/30 hover:bg-emerald-400/10"
+                }" data-id="${s.id}">${toggleLabel}</button>
+              </td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    /* --------------------------- HU-07 modal --------------------------- */
+
+    const categoryModal = document.getElementById("category-modal")!;
+    const categoryForm = document.getElementById("category-form") as HTMLFormElement;
+    const categoryError = document.getElementById("category-error");
+    const categorySuccess = document.getElementById("category-success");
+    const categorySubmit = document.getElementById("category-submit") as HTMLButtonElement;
+
+    document.getElementById("open-category-modal")?.addEventListener("click", () => {
+      clearFormError(categoryError);
+      clearFormSuccess(categorySuccess);
+      categoryForm.reset();
+      categoryModal.classList.remove("hidden");
+    });
+
+    categoryForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      clearFormError(categoryError);
+      clearFormSuccess(categorySuccess);
+      markField("cat-name", false);
+
+      const nombre = (document.getElementById("cat-name") as HTMLInputElement).value;
+
+      if (isBlank(nombre) || !minChars(nombre, 2)) {
+        markField("cat-name", true);
+        showFormError(categoryError, "Enter a category name (at least 2 characters).");
+        focusFirstError(["cat-name"]);
+        return;
+      }
+
+      categorySubmit.disabled = true;
+      categorySubmit.textContent = "Creating...";
+
+      try {
+        const created = createCategory(nombre);
+        showFormSuccess(categorySuccess, `Category "${created.nombre}" created.`);
+        renderCategories();
+        setTimeout(() => categoryModal.classList.add("hidden"), 900);
+      } catch (err) {
+        markField("cat-name", true);
+        showFormError(
+          categoryError,
+          err instanceof Error ? err.message : "Could not create the category"
+        );
+      } finally {
+        categorySubmit.disabled = false;
+        categorySubmit.textContent = "Create";
+      }
+    });
+
+    /* --------------------------- HU-10 modal --------------------------- */
+
+    const editModal = document.getElementById("edit-modal")!;
+    const editForm = document.getElementById("edit-form") as HTMLFormElement;
+    const editError = document.getElementById("edit-error");
+    const editSuccess = document.getElementById("edit-success");
+    const editSubmit = document.getElementById("edit-submit") as HTMLButtonElement;
+    const editName = document.getElementById("edit-service-name")!;
+    let editingId: number | null = null;
+
+    function openEditModal(id: number) {
+      const service = listMyServices(user!.id).find((s) => s.id === id);
+      if (!service) return;
+
+      editingId = id;
+      editName.textContent = service.nombre;
+      (document.getElementById("edit-description") as HTMLTextAreaElement).value = service.descripcion;
+      (document.getElementById("edit-duration") as HTMLInputElement).value = String(service.duracion);
+      (document.getElementById("edit-price") as HTMLInputElement).value = String(service.precio);
+      clearFormError(editError);
+      clearFormSuccess(editSuccess);
+      clearFields(["edit-description", "edit-duration", "edit-price"]);
+      editModal.classList.remove("hidden");
+    }
+
+    editForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      clearFormError(editError);
+      clearFormSuccess(editSuccess);
+      clearFields(["edit-description", "edit-duration", "edit-price"]);
+
+      if (editingId === null) return;
+
+      const descripcion = (document.getElementById("edit-description") as HTMLTextAreaElement).value.trim();
+      const duracion = Number((document.getElementById("edit-duration") as HTMLInputElement).value);
+      const precio = Number((document.getElementById("edit-price") as HTMLInputElement).value);
+
+      const invalid: string[] = [];
+      const messages: string[] = [];
+
+      if (isBlank(descripcion)) {
+        invalid.push("edit-description");
+        messages.push("Description is required.");
+      }
+      if (!Number.isFinite(duracion) || duracion < 1) {
+        invalid.push("edit-duration");
+        messages.push("Duration must be at least 1 minute.");
+      }
+      if (!Number.isFinite(precio) || precio < 0) {
+        invalid.push("edit-price");
+        messages.push("Price cannot be negative.");
+      }
+
+      if (invalid.length > 0) {
+        invalid.forEach((id) => markField(id, true));
+        showFormError(editError, messages[0]);
+        focusFirstError(invalid);
+        return;
+      }
+
+      editSubmit.disabled = true;
+      editSubmit.textContent = "Saving...";
+
+      try {
+        updateMyService(editingId, { descripcion, duracion, precio });
+        renderServices();
+        showFormSuccess(editSuccess, "Service updated.");
+        setTimeout(() => editModal.classList.add("hidden"), 900);
+      } catch (err) {
+        showFormError(
+          editError,
+          err instanceof Error ? err.message : "Could not update the service"
+        );
+      } finally {
+        editSubmit.disabled = false;
+        editSubmit.textContent = "Save changes";
+      }
+    });
+
+    /* --------------------------- HU-11 toggle -------------------------- */
+
+    tbody.addEventListener("click", (e) => {
+      const target = e.target as HTMLElement;
+
+      const editBtn = target.closest(".edit-btn") as HTMLElement | null;
+      if (editBtn) {
+        const id = Number(editBtn.getAttribute("data-id"));
+        openEditModal(id);
+        return;
+      }
+
+      const toggleBtn = target.closest(".toggle-btn") as HTMLElement | null;
+      if (toggleBtn) {
+        const id = Number(toggleBtn.getAttribute("data-id"));
+        try {
+          const updated = toggleServiceActive(id);
+          showMessage(
+            "success",
+            updated.activo
+              ? `"${updated.nombre}" is active again and visible in the catalog.`
+              : `"${updated.nombre}" was inactivated and is now hidden from the catalog.`
+          );
+          renderServices();
+        } catch (err) {
+          showMessage(
+            "error",
+            err instanceof Error ? err.message : "Could not change the service status"
+          );
+        }
+      }
+    });
+
+    /* ------------------------------ Boot ------------------------------- */
+
+    if (!token || !user || !isProvider()) {
+      authGuard.classList.remove("hidden");
+    } else if (!getOnboardingStatus().complete) {
+      onboardingGuard.classList.remove("hidden");
+    } else {
+      content.classList.remove("hidden");
+
+      void (async () => {
+        await syncMyServices(user.id, token!);
+        loading.classList.add("hidden");
+        renderServices();
+        renderCategories();
+      })();
+    }
+  </script>
+</Layout>

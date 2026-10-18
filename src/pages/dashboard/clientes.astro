@@ -187,6 +187,7 @@ import GlassInput from "../../components/GlassInput.astro";
 
   <script>
     import { getClients, getClientById, getClientReservations } from "../../services/clients";
+    import { currentToken } from "../../services/storage";
 
     const authGuard = document.getElementById("auth-guard")!;
     const content = document.getElementById("dashboard-content")!;
@@ -217,7 +218,7 @@ import GlassInput from "../../components/GlassInput.astro";
     const resNextBtn = document.getElementById("res-next-page") as HTMLButtonElement;
     const resPageInfo = document.getElementById("res-page-info")!;
 
-    const token = localStorage.getItem("jwt");
+    const token = currentToken();
     let currentPage = 0;
     let totalPages = 0;
     let currentSearch = "";

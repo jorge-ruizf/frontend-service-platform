@@ -1,5 +1,16 @@
 const API_BASE = import.meta.env.PUBLIC_API_URL;
 
+/** Error carrying the HTTP status so pages can special-case 401/404. */
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
 interface RequestOptions {
   method?: string;
   body?: unknown;
@@ -17,15 +28,20 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    method,
-    headers,
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      method,
+      headers,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError("Cannot reach the API server", 0);
+  }
 
   if (!res.ok) {
     const error = await res.json().catch(() => ({ error: "Request failed" }));
-    throw new Error(error.error || `HTTP ${res.status}`);
+    throw new ApiError(error.error || `HTTP ${res.status}`, res.status);
   }
 
   if (res.status === 204) return undefined as T;

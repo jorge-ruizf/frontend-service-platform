@@ -1,11 +1,11 @@
 import { apiFetch } from "./api";
 
-interface LoginRequest {
+export interface LoginRequest {
   correo: string;
   password: string;
 }
 
-interface LoginResponse {
+export interface LoginResponse {
   jwt: string;
   idUsuario: number;
   nombre: string;
@@ -13,11 +13,25 @@ interface LoginResponse {
   rol: string;
 }
 
-interface RegisterRequest {
+/**
+ * Payload for POST /api/users/register.
+ * Mandatory: nombre, correo, password (min 8 chars), idRol.
+ * Optional: apellido, idTipoDocumento, numeroDocumento, telefono, idCiudad,
+ * idTipoProveedor (only meaningful when idRol === 2 / provider).
+ * Optional fields must be omitted from the payload when empty — the page
+ * builder drops undefined keys so the backend receives null, not "".
+ */
+export interface RegisterRequest {
   nombre: string;
   correo: string;
   password: string;
   idRol: number;
+  apellido?: string;
+  idTipoDocumento?: number;
+  numeroDocumento?: string;
+  telefono?: string;
+  idCiudad?: number;
+  idTipoProveedor?: number;
 }
 
 interface Role {

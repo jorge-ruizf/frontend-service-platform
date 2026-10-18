@@ -1,0 +1,481 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import Navbar from "../../components/Navbar.astro";
+import LiquidGlass from "../../components/LiquidGlass.astro";
+import GlassModal from "../../components/GlassModal.astro";
+import { TIPOS_DOCUMENTO, CIUDADES } from "../../services/constants";
+
+const inputClass =
+  "w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:border-white/30";
+const labelClass = "block text-sm text-white/60 mb-1";
+const cardTitle = "text-xl font-bold text-white mb-6";
+const saveBtn =
+  "px-6 py-2 bg-white text-black font-medium rounded-full transition-all hover:bg-white/90 disabled:opacity-50 disabled:cursor-not-allowed";
+---
+
+<Layout title="My Profile">
+  <Navbar />
+  <main class="pt-28 px-6 pb-16 max-w-4xl mx-auto">
+
+    <div id="auth-guard" class="hidden">
+      <div class="text-center py-20">
+        <p class="text-white/50 text-lg mb-4">You must be signed in to access this page.</p>
+        <a href="/login" class="px-6 py-2 bg-white text-black font-medium rounded-full transition-all hover:bg-white/90">
+          Sign In
+        </a>
+      </div>
+    </div>
+
+    <div id="profile-content" class="hidden space-y-8">
+
+      <div class="flex flex-wrap items-start justify-between gap-4 mb-2">
+        <div>
+          <h1 class="text-3xl font-bold mb-2">My Profile</h1>
+          <p class="text-white/50">Manage your personal details and account status.</p>
+        </div>
+        <span id="account-status" class="text-sm font-medium px-3 py-1 rounded-full"></span>
+      </div>
+
+      <!-- HU-05: personal information -->
+      <LiquidGlass radius={16} depth={30} blur={5} backgroundColor="rgba(255,255,255,0.05)">
+        <div class="p-8">
+          <h2 class={cardTitle}>Personal Information</h2>
+          <form id="personal-form" novalidate>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+              <div>
+                <label for="pf-name" class={labelClass}>Name *</label>
+                <input type="text" id="pf-name" required class={inputClass} />
+              </div>
+              <div>
+                <label for="pf-lastname" class={labelClass}>Last Name</label>
+                <input type="text" id="pf-lastname" class={inputClass} />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+              <div>
+                <label for="pf-email" class={labelClass}>Email</label>
+                <input type="email" id="pf-email" readonly class={`${inputClass} opacity-60 cursor-not-allowed`} />
+                <p class="text-xs text-white/40 mt-1">Email cannot be changed.</p>
+              </div>
+              <div>
+                <label for="pf-phone" class={labelClass}>Phone</label>
+                <input type="tel" id="pf-phone" inputmode="numeric" placeholder="3001234567" class={inputClass} />
+                <p class="text-xs text-white/40 mt-1">10 digits.</p>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+              <div>
+                <label for="pf-doc-type" class={labelClass}>Document Type</label>
+                <select id="pf-doc-type" class={inputClass}>
+                  <option value="">— Select —</option>
+                  {TIPOS_DOCUMENTO.map((item) => (
+                    <option value={String(item.id)}>{item.nombre}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label for="pf-doc-number" class={labelClass}>Document Number</label>
+                <input type="text" id="pf-doc-number" inputmode="numeric" class={inputClass} />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+              <div>
+                <label for="pf-city" class={labelClass}>City</label>
+                <select id="pf-city" class={inputClass}>
+                  <option value="">— Select —</option>
+                  {CIUDADES.map((ciudad) => (
+                    <option value={String(ciudad.id)}>{ciudad.nombre}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div id="personal-error" class="hidden mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm"></div>
+            <div id="personal-success" class="hidden mb-4 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm"></div>
+
+            <button type="submit" id="personal-submit" class={saveBtn}>Save changes</button>
+          </form>
+        </div>
+      </LiquidGlass>
+
+      <!-- Provider profile card (HU-02 fields, editable here per HU-05) -->
+      <div id="provider-card" class="hidden">
+        <LiquidGlass radius={16} depth={30} blur={5} backgroundColor="rgba(255,255,255,0.05)">
+          <div class="p-8">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+              <h2 class="mb-0">Provider Profile</h2>
+              <a
+                href="/dashboard/onboarding"
+                class="text-xs px-3 py-1 rounded-full bg-white/10 text-white/70 hover:bg-white/20 transition-all"
+              >
+                Onboarding
+              </a>
+            </div>
+
+            <div id="provider-incomplete" class="hidden mb-6 p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-300 text-sm">
+              Your provider profile is incomplete — specialty and phone are
+              required to create services or open your agenda.
+            </div>
+
+            <form id="provider-form" novalidate>
+              <div class="mb-4">
+                <label for="pp-specialty" class={labelClass}>Specialty *</label>
+                <input type="text" id="pp-specialty" required class={inputClass} />
+              </div>
+
+              <div class="mb-4">
+                <label for="pp-description" class={labelClass}>Description</label>
+                <textarea id="pp-description" rows="3" class={`${inputClass} resize-none`}></textarea>
+              </div>
+
+              <div class="mb-4">
+                <label for="pp-photo" class={labelClass}>Profile Picture URL</label>
+                <input type="url" id="pp-photo" placeholder="https://example.com/photo.jpg" class={inputClass} />
+              </div>
+
+              <p class="text-xs text-white/40 mb-6">
+                Phone is shared with the personal information section above.
+              </p>
+
+              <div id="provider-error" class="hidden mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm"></div>
+              <div id="provider-success" class="hidden mb-4 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm"></div>
+
+              <button type="submit" id="provider-submit" class={saveBtn}>Save provider profile</button>
+            </form>
+          </div>
+        </LiquidGlass>
+      </div>
+
+      <!-- HU-06: account deactivation -->
+      <div class="rounded-2xl border border-red-500/30 bg-red-500/5 p-8">
+        <h2 class="text-xl font-bold text-white mb-2">Danger Zone</h2>
+        <p class="text-white/50 text-sm mb-5">
+          Deactivating your account disables your profile on the platform.
+          If you have active or future reservations, the deactivation is
+          blocked until they are completed or cancelled.
+        </p>
+        <button
+          id="deactivate-btn"
+          class="px-6 py-2 bg-red-500/80 hover:bg-red-500 text-white font-medium rounded-full transition-all"
+        >
+          Deactivate account
+        </button>
+      </div>
+
+    </div>
+  </main>
+
+  <GlassModal id="deactivate-modal" title="Deactivate account" size="md">
+    <p class="text-white/60 text-sm mb-4">
+      We will check your reservations first. Accounts with pending bookings
+      cannot be deactivated.
+    </p>
+
+    <div id="pending-loading" class="text-white/50 text-sm mb-4">
+      Checking your reservations...
+    </div>
+
+    <div
+      id="pending-warning"
+      class="hidden mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm"
+    >
+      <p id="pending-summary" class="font-medium mb-2"></p>
+      <ul id="pending-list" class="text-xs space-y-1 max-h-40 overflow-y-auto"></ul>
+    </div>
+
+    <div id="pending-clear" class="hidden mb-4 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm">
+      No pending reservations — you can deactivate your account.
+    </div>
+
+    <div class="flex gap-3">
+      <button
+        type="button"
+        data-modal-close
+        class="flex-1 px-4 py-2 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all font-medium"
+      >
+        Cancel
+      </button>
+      <button
+        type="button"
+        id="confirm-deactivate"
+        disabled
+        class="flex-1 px-4 py-2 rounded-full bg-red-500/80 text-white font-medium transition-all hover:bg-red-500 disabled:opacity-40 disabled:cursor-not-allowed"
+      >
+        Deactivate
+      </button>
+    </div>
+  </GlassModal>
+
+  <script>
+    import {
+      getProfile,
+      updateProfile,
+      getProviderProfile,
+      saveProviderProfile,
+      getOnboardingStatus,
+      hasPendingReservations,
+      deactivateAccount,
+    } from "../../services/profile";
+    import { currentToken, isProvider, clearSession } from "../../services/storage";
+    import {
+      showFormError,
+      clearFormError,
+      showFormSuccess,
+      clearFormSuccess,
+      markField,
+      clearFields,
+      focusFirstError,
+      isCOPhone,
+      isHttpUrl,
+      isBlank,
+    } from "../../utils/validation";
+    import { formatDateLabel } from "../../utils/dates";
+
+    const guard = document.getElementById("auth-guard")!;
+    const content = document.getElementById("profile-content")!;
+    const statusEl = document.getElementById("account-status")!;
+
+    const personalForm = document.getElementById("personal-form") as HTMLFormElement;
+    const personalError = document.getElementById("personal-error");
+    const personalSuccess = document.getElementById("personal-success");
+    const personalSubmit = document.getElementById("personal-submit") as HTMLButtonElement;
+
+    const providerCard = document.getElementById("provider-card")!;
+    const providerForm = document.getElementById("provider-form") as HTMLFormElement;
+    const providerError = document.getElementById("provider-error");
+    const providerSuccess = document.getElementById("provider-success");
+    const providerSubmit = document.getElementById("provider-submit") as HTMLButtonElement;
+    const providerIncomplete = document.getElementById("provider-incomplete")!;
+
+    const deactivateBtn = document.getElementById("deactivate-btn") as HTMLButtonElement;
+    const deactivateModal = document.getElementById("deactivate-modal")!;
+    const pendingLoading = document.getElementById("pending-loading")!;
+    const pendingWarning = document.getElementById("pending-warning")!;
+    const pendingClear = document.getElementById("pending-clear")!;
+    const pendingSummary = document.getElementById("pending-summary")!;
+    const pendingList = document.getElementById("pending-list")!;
+    const confirmDeactivate = document.getElementById("confirm-deactivate") as HTMLButtonElement;
+
+    const PERSONAL_FIELDS = [
+      "pf-name",
+      "pf-lastname",
+      "pf-email",
+      "pf-phone",
+      "pf-doc-type",
+      "pf-doc-number",
+      "pf-city",
+    ];
+    const PROVIDER_FIELDS = ["pp-specialty", "pp-description", "pp-photo"];
+
+    function optionalNumber(value: string): number | undefined {
+      return value === "" ? undefined : Number(value);
+    }
+
+    function renderStatus(estado: string) {
+      statusEl.textContent = estado;
+      statusEl.className =
+        estado === "ACTIVA"
+          ? "text-sm font-medium px-3 py-1 rounded-full text-emerald-400 bg-emerald-400/10"
+          : "text-sm font-medium px-3 py-1 rounded-full text-red-400 bg-red-400/10";
+    }
+
+    function refreshProviderGate() {
+      if (!isProvider()) return;
+      const status = getOnboardingStatus();
+      providerIncomplete.classList.toggle("hidden", status.complete);
+    }
+
+    if (!currentToken()) {
+      guard.classList.remove("hidden");
+    } else {
+      const profile = getProfile();
+      if (!profile) {
+        guard.classList.remove("hidden");
+      } else {
+        content.classList.remove("hidden");
+        renderStatus(profile.estadoCuenta);
+
+        // Prefill personal form
+        (document.getElementById("pf-name") as HTMLInputElement).value = profile.nombre || "";
+        (document.getElementById("pf-lastname") as HTMLInputElement).value = profile.apellido || "";
+        (document.getElementById("pf-email") as HTMLInputElement).value = profile.correo || "";
+        (document.getElementById("pf-phone") as HTMLInputElement).value = profile.telefono || "";
+        (document.getElementById("pf-doc-number") as HTMLInputElement).value = profile.numeroDocumento || "";
+        (document.getElementById("pf-doc-type") as HTMLSelectElement).value =
+          profile.idTipoDocumento !== undefined ? String(profile.idTipoDocumento) : "";
+        (document.getElementById("pf-city") as HTMLSelectElement).value =
+          profile.idCiudad !== undefined ? String(profile.idCiudad) : "";
+
+        personalForm.addEventListener("submit", (e) => {
+          e.preventDefault();
+          clearFormError(personalError);
+          clearFormSuccess(personalSuccess);
+          clearFields(PERSONAL_FIELDS);
+
+          const nombre = (document.getElementById("pf-name") as HTMLInputElement).value.trim();
+          const apellido = (document.getElementById("pf-lastname") as HTMLInputElement).value.trim();
+          const telefono = (document.getElementById("pf-phone") as HTMLInputElement).value.trim();
+          const numeroDocumento = (document.getElementById("pf-doc-number") as HTMLInputElement).value.trim();
+          const idTipoDocumento = optionalNumber(
+            (document.getElementById("pf-doc-type") as HTMLSelectElement).value
+          );
+          const idCiudad = optionalNumber(
+            (document.getElementById("pf-city") as HTMLSelectElement).value
+          );
+
+          const invalid: string[] = [];
+          const messages: string[] = [];
+
+          if (isBlank(nombre)) {
+            invalid.push("pf-name");
+            messages.push("Name is required.");
+          }
+          if (telefono && !isCOPhone(telefono)) {
+            invalid.push("pf-phone");
+            messages.push("Phone must be exactly 10 digits.");
+          }
+
+          if (invalid.length > 0) {
+            invalid.forEach((id) => markField(id, true));
+            showFormError(personalError, messages[0]);
+            focusFirstError(invalid);
+            return;
+          }
+
+          personalSubmit.disabled = true;
+          personalSubmit.textContent = "Saving...";
+
+          try {
+            updateProfile({
+              nombre,
+              apellido: apellido || undefined,
+              telefono: telefono || undefined,
+              numeroDocumento: numeroDocumento || undefined,
+              idTipoDocumento,
+              idCiudad,
+            });
+            showFormSuccess(personalSuccess, "Personal information saved.");
+          } catch (err) {
+            showFormError(
+              personalError,
+              err instanceof Error ? err.message : "Could not save your details"
+            );
+          } finally {
+            personalSubmit.disabled = false;
+            personalSubmit.textContent = "Save changes";
+          }
+        });
+
+        // Provider card
+        if (isProvider()) {
+          providerCard.classList.remove("hidden");
+          const provider = getProviderProfile();
+          (document.getElementById("pp-specialty") as HTMLInputElement).value = provider.especialidad || "";
+          (document.getElementById("pp-description") as HTMLTextAreaElement).value = provider.descripcion || "";
+          (document.getElementById("pp-photo") as HTMLInputElement).value = provider.fotoUrl || "";
+          refreshProviderGate();
+
+          providerForm.addEventListener("submit", (e) => {
+            e.preventDefault();
+            clearFormError(providerError);
+            clearFormSuccess(providerSuccess);
+            clearFields(PROVIDER_FIELDS);
+
+            const especialidad = (document.getElementById("pp-specialty") as HTMLInputElement).value.trim();
+            const descripcion = (document.getElementById("pp-description") as HTMLTextAreaElement).value.trim();
+            const fotoUrl = (document.getElementById("pp-photo") as HTMLInputElement).value.trim();
+
+            const invalid: string[] = [];
+            const messages: string[] = [];
+
+            if (isBlank(especialidad)) {
+              invalid.push("pp-specialty");
+              messages.push("Specialty is required.");
+            }
+            if (fotoUrl && !isHttpUrl(fotoUrl)) {
+              invalid.push("pp-photo");
+              messages.push("Profile picture must be a valid http(s) URL.");
+            }
+
+            if (invalid.length > 0) {
+              invalid.forEach((id) => markField(id, true));
+              showFormError(providerError, messages[0]);
+              focusFirstError(invalid);
+              return;
+            }
+
+            providerSubmit.disabled = true;
+            providerSubmit.textContent = "Saving...";
+
+            try {
+              saveProviderProfile({
+                especialidad,
+                descripcion: descripcion || undefined,
+                fotoUrl: fotoUrl || undefined,
+              });
+              showFormSuccess(providerSuccess, "Provider profile saved.");
+              refreshProviderGate();
+            } catch (err) {
+              showFormError(
+                providerError,
+                err instanceof Error ? err.message : "Could not save the profile"
+              );
+            } finally {
+              providerSubmit.disabled = false;
+              providerSubmit.textContent = "Save provider profile";
+            }
+          });
+        }
+
+        // HU-06 deactivation flow
+        deactivateBtn.addEventListener("click", () => {
+          pendingLoading.classList.remove("hidden");
+          pendingWarning.classList.add("hidden");
+          pendingClear.classList.add("hidden");
+          confirmDeactivate.disabled = true;
+          deactivateModal.classList.remove("hidden");
+
+          void hasPendingReservations().then(({ count, items }) => {
+            pendingLoading.classList.add("hidden");
+
+            if (count > 0) {
+              pendingSummary.textContent = `Blocked: ${count} pending reservation${count === 1 ? "" : "s"}.`;
+              pendingList.innerHTML = items
+                .map(
+                  (r) =>
+                    `<li class="text-white/70">• ${formatDateLabel(r.fecha)} ${r.hora} — ${r.servicioNombre || "Service #${r.idServicio}"}</li>`
+                )
+                .join("");
+              pendingWarning.classList.remove("hidden");
+              return;
+            }
+
+            pendingClear.classList.remove("hidden");
+            confirmDeactivate.disabled = false;
+          });
+        });
+
+        confirmDeactivate.addEventListener("click", async () => {
+          confirmDeactivate.disabled = true;
+          confirmDeactivate.textContent = "Deactivating...";
+
+          try {
+            await deactivateAccount();
+            clearSession();
+            window.location.href = "/login";
+          } catch (err) {
+            pendingSummary.textContent =
+              err instanceof Error ? err.message : "Deactivation failed";
+            pendingList.innerHTML = "";
+            pendingWarning.classList.remove("hidden");
+            pendingClear.classList.add("hidden");
+            confirmDeactivate.textContent = "Deactivate";
+          }
+        });
+      }
+    }
+  </script>
+</Layout>

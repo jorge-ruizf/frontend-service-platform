@@ -1,6 +1,7 @@
-import { apiFetch } from "./api";
+import { apiFetch, ApiError } from "./api";
+import { STORAGE_KEYS, readJSON, writeJSON, currentUser } from "./storage";
 
-interface Service {
+export interface Service {
   id: number;
   nombre: string;
   descripcion: string;
@@ -12,7 +13,7 @@ interface Service {
   activo: boolean;
 }
 
-interface PaginatedResponse<T> {
+export interface PaginatedResponse<T> {
   content: T[];
   totalElements: number;
   totalPages: number;
@@ -20,17 +21,30 @@ interface PaginatedResponse<T> {
   size: number;
 }
 
-interface ServiceFilters {
+export interface ServiceFilters {
   category?: string;
+  providerId?: number;
   minPrice?: number;
   maxPrice?: number;
   page?: number;
   size?: number;
 }
 
+export type CreateServiceInput = Omit<Service, "id" | "idProveedor" | "activo">;
+
+/** HU-10 — editable service fields. */
+export interface ServiceUpdate {
+  precio?: number;
+  duracion?: number;
+  descripcion?: string;
+}
+
+/* ------------------------- Real catalog API ------------------------- */
+
 export function getServices(filters: ServiceFilters = {}) {
   const params = new URLSearchParams();
   if (filters.category) params.set("category", filters.category);
+  if (filters.providerId) params.set("providerId", filters.providerId.toString());
   if (filters.minPrice) params.set("minPrice", filters.minPrice.toString());
   if (filters.maxPrice) params.set("maxPrice", filters.maxPrice.toString());
   if (filters.page !== undefined) params.set("page", filters.page.toString());
@@ -40,6 +54,144 @@ export function getServices(filters: ServiceFilters = {}) {
   return apiFetch<PaginatedResponse<Service>>(`/api/services${query ? `?${query}` : ""}`);
 }
 
-export function createService(data: Omit<Service, "id" | "idProveedor" | "activo">, token: string) {
+export function createService(data: CreateServiceInput, token: string) {
   return apiFetch<Service>("/api/services", { method: "POST", body: data, token });
+}
+
+/* ----------------- Provider service management (mock) --------------- */
+
+/**
+ * Local snapshot of everything the provider UI knows: API-seeded records
+ * plus locally created/edited/inactivated ones. `dirty` marks ids whose
+ * local state must not be overwritten by a re-sync.
+ */
+interface ProviderServicesStore {
+  services: Service[];
+  dirty: string[];
+}
+
+function readStore(): ProviderServicesStore {
+  const store = readJSON<ProviderServicesStore>(STORAGE_KEYS.servicesMeta, {
+    services: [],
+    dirty: [],
+  });
+  return {
+    services: Array.isArray(store.services) ? store.services : [],
+    dirty: Array.isArray(store.dirty) ? store.dirty : [],
+  };
+}
+
+function writeStore(store: ProviderServicesStore): void {
+  writeJSON(STORAGE_KEYS.servicesMeta, store);
+}
+
+function upsertLocal(service: Service, dirty: boolean): void {
+  const store = readStore();
+  const idx = store.services.findIndex((s) => s.id === service.id);
+  if (idx >= 0) store.services[idx] = service;
+  else store.services.push(service);
+  if (dirty && !store.dirty.includes(String(service.id))) {
+    store.dirty.push(String(service.id));
+  }
+  writeStore(store);
+}
+
+/**
+ * Pulls the provider's active services from the API into the local
+ * snapshot. Records with local edits (dirty) and locally created records
+ * (negative ids) are never overwritten.
+ */
+export async function syncMyServices(idProveedor: number, token: string): Promise<void> {
+  if (!token) return;
+  try {
+    const page = await getServices({ providerId: idProveedor, size: 100 });
+    const store = readStore();
+    const dirty = new Set(store.dirty);
+
+    for (const remote of page.content) {
+      if (remote.idProveedor !== idProveedor) continue;
+      if (dirty.has(String(remote.id))) continue;
+      const idx = store.services.findIndex((s) => s.id === remote.id);
+      if (idx >= 0) store.services[idx] = remote;
+      else store.services.push(remote);
+    }
+    writeStore(store);
+  } catch {
+    // API unavailable → local snapshot alone still powers the view.
+  }
+}
+
+/** All services for a provider, local state applied (active AND inactive). */
+export function listMyServices(idProveedor: number): Service[] {
+  return readStore()
+    .services.filter((s) => s.idProveedor === idProveedor)
+    .sort((a, b) => a.nombre.localeCompare(b.nombre));
+}
+
+export function getMyService(id: number): Service | undefined {
+  return readStore().services.find((s) => s.id === id);
+}
+
+/**
+ * HU-10 — local edit of price / duration / description.
+ * The record is snapshotted locally so a later API re-sync keeps it.
+ */
+export function updateMyService(id: number, patch: ServiceUpdate): Service {
+  const current = getMyService(id);
+  if (!current) throw new Error("Service not found");
+  const next: Service = { ...current, ...patch };
+  upsertLocal(next, true);
+  return next;
+}
+
+/** HU-11 — toggles active state; inactive services leave the public catalog. */
+export function toggleServiceActive(id: number): Service {
+  const current = getMyService(id);
+  if (!current) throw new Error("Service not found");
+  const next: Service = { ...current, activo: !current.activo };
+  upsertLocal(next, true);
+  return next;
+}
+
+/**
+ * Creates a service. Real POST first; when the API is unreachable
+ * (status 0) the record is kept locally with a negative id so the whole
+ * HU-07/10/11 flow stays demoable. Real API rejections are surfaced.
+ */
+export async function createMyService(
+  data: CreateServiceInput,
+  token: string
+): Promise<Service> {
+  try {
+    const created = await createService(data, token);
+    upsertLocal(created, false);
+    return created;
+  } catch (err) {
+    if (err instanceof ApiError && err.status !== 0) throw err;
+    const user = currentUser();
+    const local: Service = {
+      ...data,
+      id: -Date.now(),
+      idProveedor: user?.id ?? 0,
+      activo: true,
+    };
+    upsertLocal(local, false);
+    return local;
+  }
+}
+
+/* ----------------------- Public catalog helpers ---------------------- */
+
+/** Locally created services (API-down path) that must appear in the catalog. */
+export function localCatalogAdditions(): Service[] {
+  return readStore().services.filter((s) => s.id < 0 && s.activo);
+}
+
+/** Ids inactivated locally — the catalog hides these records. */
+export function inactiveCatalogIds(): Set<number> {
+  return new Set(
+    readStore()
+      .services.filter((s) => !s.activo)
+      .map((s) => s.id)
+  );
 }

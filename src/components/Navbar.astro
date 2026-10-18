@@ -8,9 +8,9 @@ import LiquidGlass from "./LiquidGlass.astro";
     depth={15}
     blur={4}
     backgroundColor="rgba(255,255,255,0.05)"
-    style="width: fit-content; max-width: 100vw; margin-right: auto;" 
+    style="width: fit-content; max-width: 100vw; margin-right: auto;"
   >
-    <div class="w-[96.3vw] masx-w-7xl flex items-center justify-between px-6 py-4 box-border">
+    <div class="w-[96.3vw] max-w-7xl flex items-center justify-between gap-4 px-6 py-4 box-border">
 
       <a href="/" class="text-xl font-bold text-white whitespace-nowrap tracking-wide">
         Service Platform
@@ -36,30 +36,44 @@ import LiquidGlass from "./LiquidGlass.astro";
       </ul>
 
       <!-- Provider Nav -->
-      <ul id="nav-provider" class="hidden flex gap-4 items-center">
+      <ul id="nav-provider" class="hidden flex gap-1 sm:gap-2 items-center">
         <li>
-          <a href="/" class="text-white/80 hover:text-white px-4 py-2 rounded-full transition-all hover:bg-white/20">
+          <a href="/" class="text-white/80 hover:text-white px-3 py-2 rounded-full transition-all hover:bg-white/20 whitespace-nowrap">
             Catalog
           </a>
         </li>
-        <li>
-          <a href="/dashboard/clientes" class="text-white/80 hover:text-white px-4 py-2 rounded-full transition-all hover:bg-white/20">
+        <li class="hidden md:list-item">
+          <a href="/dashboard/clientes" class="text-white/80 hover:text-white px-3 py-2 rounded-full transition-all hover:bg-white/20 whitespace-nowrap">
             Clients
           </a>
         </li>
         <li>
-          <a href="/dashboard/agenda" class="text-white/80 hover:text-white px-4 py-2 rounded-full transition-all hover:bg-white/20">
+          <a href="/dashboard/agenda" class="text-white/80 hover:text-white px-3 py-2 rounded-full transition-all hover:bg-white/20 whitespace-nowrap">
             Agenda
           </a>
         </li>
-        <li>
-          <a href="/dashboard/servicios/nuevo" class="text-white/80 hover:text-white px-4 py-2 rounded-full transition-all hover:bg-white/20">
-            + New Service
+        <li class="hidden md:list-item">
+          <a href="/dashboard/servicios" class="text-white/80 hover:text-white px-3 py-2 rounded-full transition-all hover:bg-white/20 whitespace-nowrap">
+            Services
           </a>
         </li>
-        <li class="flex items-center gap-3 ml-2">
-          <span id="provider-name" class="text-white/60 text-sm"></span>
-          <span class="text-xs px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-300 border border-violet-500/30">Provider</span>
+        <li>
+          <a href="/dashboard/perfil" class="text-white/80 hover:text-white px-3 py-2 rounded-full transition-all hover:bg-white/20 whitespace-nowrap">
+            Profile
+          </a>
+        </li>
+        <li class="flex items-center gap-2 ml-1">
+          <span id="provider-name" class="hidden sm:inline text-white/60 text-sm"></span>
+          <span id="provider-badge" class="text-xs px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-300 border border-violet-500/30 whitespace-nowrap">
+            Provider
+          </span>
+          <a
+            id="onboarding-badge"
+            href="/dashboard/onboarding"
+            class="hidden text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 transition-all whitespace-nowrap"
+          >
+            Complete profile
+          </a>
         </li>
         <li>
           <button
@@ -72,14 +86,19 @@ import LiquidGlass from "./LiquidGlass.astro";
       </ul>
 
       <!-- Client Nav -->
-      <ul id="nav-client" class="hidden flex gap-4 items-center">
+      <ul id="nav-client" class="hidden flex gap-1 sm:gap-2 items-center">
         <li>
-          <a href="/" class="text-white/80 hover:text-white px-4 py-2 rounded-full transition-all hover:bg-white/20">
+          <a href="/" class="text-white/80 hover:text-white px-3 py-2 rounded-full transition-all hover:bg-white/20 whitespace-nowrap">
             Catalog
           </a>
         </li>
-        <li class="flex items-center gap-3 ml-2">
-          <span id="client-name" class="text-white/60 text-sm"></span>
+        <li>
+          <a href="/dashboard/perfil" class="text-white/80 hover:text-white px-3 py-2 rounded-full transition-all hover:bg-white/20 whitespace-nowrap">
+            Profile
+          </a>
+        </li>
+        <li class="flex items-center gap-3 ml-1">
+          <span id="client-name" class="hidden sm:inline text-white/60 text-sm"></span>
           <span class="text-xs px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30">Client</span>
         </li>
         <li>
@@ -97,38 +116,40 @@ import LiquidGlass from "./LiquidGlass.astro";
 </nav>
 
 <script>
-  const navGuest = document.getElementById("nav-guest")!;
-  const navProvider = document.getElementById("nav-provider")!;
-  const navClient = document.getElementById("nav-client")!;
-  const providerName = document.getElementById("provider-name")!;
-  const clientName = document.getElementById("client-name")!;
-  const logoutProvider = document.getElementById("logout-provider")!;
-  const logoutClient = document.getElementById("logout-client")!;
+  import { currentUser, isProvider, clearSession } from "../services/storage";
+  import { getOnboardingStatus } from "../services/profile";
+
+  const navGuest = document.getElementById("nav-guest");
+  const navProvider = document.getElementById("nav-provider");
+  const navClient = document.getElementById("nav-client");
+  const providerName = document.getElementById("provider-name");
+  const clientName = document.getElementById("client-name");
+  const providerBadge = document.getElementById("provider-badge");
+  const onboardingBadge = document.getElementById("onboarding-badge");
 
   function logout() {
-    localStorage.removeItem("jwt");
-    localStorage.removeItem("user");
+    clearSession();
     window.location.href = "/";
   }
 
-  logoutProvider.addEventListener("click", logout);
-  logoutClient.addEventListener("click", logout);
+  document.getElementById("logout-provider")?.addEventListener("click", logout);
+  document.getElementById("logout-client")?.addEventListener("click", logout);
 
-  const userRaw = localStorage.getItem("user");
-  if (!userRaw) {
-    navGuest.classList.remove("hidden");
-  } else {
-    const user = JSON.parse(userRaw);
-    const rol = user.rol || "";
+  const user = currentUser();
 
-    const isProvider = rol === "Proveedor de Servicios" || rol === "PROVEEDOR";
+  if (!user) {
+    navGuest?.classList.remove("hidden");
+  } else if (isProvider()) {
+    if (providerName) providerName.textContent = user.nombre;
+    navProvider?.classList.remove("hidden");
 
-    if (isProvider) {
-      providerName.textContent = user.nombre || "";
-      navProvider.classList.remove("hidden");
-    } else {
-      clientName.textContent = user.nombre || "";
-      navClient.classList.remove("hidden");
+    // HU-02: prompt providers with missing specialty/phone to finish setup.
+    if (!getOnboardingStatus().complete) {
+      providerBadge?.classList.add("hidden");
+      onboardingBadge?.classList.remove("hidden");
     }
+  } else {
+    if (clientName) clientName.textContent = user.nombre;
+    navClient?.classList.remove("hidden");
   }
 </script>

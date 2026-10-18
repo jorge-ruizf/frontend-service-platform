@@ -2,91 +2,336 @@
 import Layout from "../layouts/Layout.astro";
 import Navbar from "../components/Navbar.astro";
 import LiquidGlass from "../components/LiquidGlass.astro";
+import {
+  ROLES,
+  TIPOS_DOCUMENTO,
+  CIUDADES,
+  TIPOS_PROVEEDOR,
+} from "../services/constants";
+
+const inputClass =
+  "w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white focus:outline-none focus:border-white/30";
+const labelClass = "block text-sm text-white/60 mb-1";
+const sectionTitle = "text-xs uppercase tracking-wider text-white/40 mb-3";
 ---
 
 <Layout title="Create Account">
   <Navbar />
-  <main class="pt-24 px-6 min-h-screen flex items-center justify-center">
+  <main class="pt-24 px-6 pb-16 min-h-screen flex items-center justify-center">
     <LiquidGlass radius={16} depth={30} blur={5} backgroundColor="rgba(255,255,255,0.05)">
-      <div class="w-full max-w-md p-8 sm:w-[400px]">
-        <form id="register-form">
-        <h2 class="text-2xl font-bold mb-6 text-center">Create Account</h2>
-        <div class="mb-4">
-          <label for="register-name" class="block text-sm text-white/60 mb-1">Name</label>
-          <input
-            type="text"
-            id="register-name"
-            required
-            class="w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white focus:outline-none focus:border-white/30"
-          />
-        </div>
-        <div class="mb-4">
-          <label for="register-email" class="block text-sm text-white/60 mb-1">Email</label>
-          <input
-            type="email"
-            id="register-email"
-            required
-            class="w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white focus:outline-none focus:border-white/30"
-          />
-        </div>
-        <div class="mb-4">
-          <label for="register-password" class="block text-sm text-white/60 mb-1">Password</label>
-          <input
-            type="password"
-            id="register-password"
-            required
-            class="w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white focus:outline-none focus:border-white/30"
-          />
-        </div>
-        <div class="mb-6">
-          <label for="register-role" class="block text-sm text-white/60 mb-1">Role</label>
-          <select
-            id="register-role"
-            required
-            class="w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white focus:outline-none focus:border-white/30"
+      <div class="w-full max-w-xl p-8 sm:w-[560px]">
+        <form id="register-form" novalidate>
+          <h2 class="text-2xl font-bold mb-1 text-center">Create Account</h2>
+          <p class="text-sm text-white/50 text-center mb-6">
+            Join the platform as a client or a service provider.
+          </p>
+
+          <!-- Account (mandatory) -->
+          <p class={sectionTitle}>Account</p>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+            <div>
+              <label for="register-name" class={labelClass}>Name *</label>
+              <input
+                type="text"
+                id="register-name"
+                required
+                autocomplete="given-name"
+                class={inputClass}
+              />
+            </div>
+            <div>
+              <label for="register-lastname" class={labelClass}>Last Name</label>
+              <input
+                type="text"
+                id="register-lastname"
+                autocomplete="family-name"
+                class={inputClass}
+              />
+            </div>
+          </div>
+
+          <div class="mb-4">
+            <label for="register-email" class={labelClass}>Email *</label>
+            <input
+              type="email"
+              id="register-email"
+              required
+              autocomplete="email"
+              class={inputClass}
+            />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+            <div>
+              <label for="register-password" class={labelClass}>Password *</label>
+              <input
+                type="password"
+                id="register-password"
+                required
+                minlength="8"
+                autocomplete="new-password"
+                class={inputClass}
+              />
+              <p class="text-xs text-white/40 mt-1">At least 8 characters.</p>
+            </div>
+            <div>
+              <label for="register-role" class={labelClass}>Role *</label>
+              <select id="register-role" required class={inputClass}>
+                {
+                  ROLES.map((rol) => (
+                    <option value={String(rol.id)}>{rol.nombre}</option>
+                  ))
+                }
+              </select>
+            </div>
+          </div>
+
+          <!-- Additional information (optional) -->
+          <p class={`${sectionTitle} mt-6`}>
+            Additional information <span class="normal-case font-normal">(optional)</span>
+          </p>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+            <div>
+              <label for="register-doc-type" class={labelClass}>Document Type</label>
+              <select id="register-doc-type" class={inputClass}>
+                <option value="">— Select —</option>
+                {
+                  TIPOS_DOCUMENTO.map((item) => (
+                    <option value={String(item.id)}>{item.nombre}</option>
+                  ))
+                }
+              </select>
+            </div>
+            <div>
+              <label for="register-doc-number" class={labelClass}>Document Number</label>
+              <input
+                type="text"
+                id="register-doc-number"
+                inputmode="numeric"
+                autocomplete="off"
+                class={inputClass}
+              />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+            <div>
+              <label for="register-phone" class={labelClass}>Phone</label>
+              <input
+                type="tel"
+                id="register-phone"
+                inputmode="numeric"
+                autocomplete="tel"
+                placeholder="3001234567"
+                class={inputClass}
+              />
+              <p class="text-xs text-white/40 mt-1">10 digits.</p>
+            </div>
+            <div>
+              <label for="register-city" class={labelClass}>City</label>
+              <select id="register-city" class={inputClass}>
+                <option value="">— Select —</option>
+                {
+                  CIUDADES.map((ciudad) => (
+                    <option value={String(ciudad.id)}>{ciudad.nombre}</option>
+                  ))
+                }
+              </select>
+            </div>
+          </div>
+
+          <!-- Provider type: visible only when Role == Provider (idRol 2) -->
+          <div id="provider-type-group" class="hidden mb-4">
+            <label for="register-provider-type" class={labelClass}>Provider Type *</label>
+            <select id="register-provider-type" class={inputClass} disabled>
+              <option value="">— Select —</option>
+              {
+                TIPOS_PROVEEDOR.map((tipo) => (
+                  <option value={String(tipo.id)}>{tipo.nombre}</option>
+                ))
+              }
+            </select>
+            <p class="text-xs text-white/40 mt-1">
+              Required for provider accounts. Not shown for clients.
+            </p>
+          </div>
+
+          <div
+            id="form-error"
+            class="hidden mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm"
           >
-            <option value="client">Cliente</option>
-            <option value="provider">Proveedor de Servicios</option>
-          </select>
-        </div>
-        <button
-          type="submit"
-          class="w-full bg-white text-black font-medium py-2 rounded-full transition-all hover:bg-white/90"
-        >
-          Create Account
-        </button>
-        <p class="text-center text-sm text-white/50 mt-4">
-          Already have an account?
-          <a href="/login" class="text-white underline hover:text-white/80">Sign in</a>
-        </p>
+          </div>
+          <div
+            id="form-success"
+            class="hidden mb-4 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm"
+          >
+          </div>
+
+          <button
+            type="submit"
+            id="register-submit"
+            class="w-full bg-white text-black font-medium py-2 rounded-full transition-all hover:bg-white/90 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            Create Account
+          </button>
+          <p class="text-center text-sm text-white/50 mt-4">
+            Already have an account?
+            <a href="/login" class="text-white underline hover:text-white/80">Sign in</a>
+          </p>
         </form>
       </div>
     </LiquidGlass>
   </main>
 
   <script>
-    import { register } from "../services/auth";
-
-    const ROLE_MAP: Record<string, number> = { client: 1, provider: 2 };
+    import { register, type RegisterRequest } from "../services/auth";
+    import {
+      showFormError,
+      clearFormError,
+      showFormSuccess,
+      markField,
+      clearFields,
+      focusFirstError,
+      isEmail,
+      isCOPhone,
+      isBlank,
+    } from "../utils/validation";
 
     const form = document.getElementById("register-form") as HTMLFormElement;
+    const errorBox = document.getElementById("form-error");
+    const successBox = document.getElementById("form-success");
+    const submitBtn = document.getElementById("register-submit") as HTMLButtonElement;
 
-    form?.addEventListener("submit", async (e) => {
+    const nameInput = document.getElementById("register-name") as HTMLInputElement;
+    const lastnameInput = document.getElementById("register-lastname") as HTMLInputElement;
+    const emailInput = document.getElementById("register-email") as HTMLInputElement;
+    const passwordInput = document.getElementById("register-password") as HTMLInputElement;
+    const roleSelect = document.getElementById("register-role") as HTMLSelectElement;
+    const docTypeSelect = document.getElementById("register-doc-type") as HTMLSelectElement;
+    const docNumberInput = document.getElementById("register-doc-number") as HTMLInputElement;
+    const phoneInput = document.getElementById("register-phone") as HTMLInputElement;
+    const citySelect = document.getElementById("register-city") as HTMLSelectElement;
+    const providerGroup = document.getElementById("provider-type-group")!;
+    const providerTypeSelect = document.getElementById(
+      "register-provider-type"
+    ) as HTMLSelectElement;
+
+    const FIELD_IDS = [
+      "register-name",
+      "register-lastname",
+      "register-email",
+      "register-password",
+      "register-role",
+      "register-doc-type",
+      "register-doc-number",
+      "register-phone",
+      "register-city",
+      "register-provider-type",
+    ];
+
+    const PROVIDER_ID = 2;
+
+    function syncProviderVisibility() {
+      const show = roleSelect.value === String(PROVIDER_ID);
+      providerGroup.classList.toggle("hidden", !show);
+      providerTypeSelect.disabled = !show;
+      if (!show) providerTypeSelect.value = "";
+      markField("register-provider-type", false);
+    }
+
+    roleSelect.addEventListener("change", syncProviderVisibility);
+    syncProviderVisibility();
+
+    function optionalNumber(value: string): number | undefined {
+      return value === "" ? undefined : Number(value);
+    }
+
+    form.addEventListener("submit", async (e) => {
       e.preventDefault();
+      clearFormError(errorBox);
+      clearFields(FIELD_IDS);
 
-      const nombre = (document.getElementById("register-name") as HTMLInputElement).value;
-      const correo = (document.getElementById("register-email") as HTMLInputElement).value;
-      const password = (document.getElementById("register-password") as HTMLInputElement).value;
-      const roleKey = (document.getElementById("register-role") as HTMLSelectElement).value;
-      const idRol = ROLE_MAP[roleKey];
+      const nombre = nameInput.value.trim();
+      const apellido = lastnameInput.value.trim();
+      const correo = emailInput.value.trim();
+      const password = passwordInput.value;
+      const idRol = Number(roleSelect.value);
+      const idTipoDocumento = optionalNumber(docTypeSelect.value);
+      const numeroDocumento = docNumberInput.value.trim();
+      const telefono = phoneInput.value.trim();
+      const idCiudad = optionalNumber(citySelect.value);
+      const idTipoProveedor = optionalNumber(providerTypeSelect.value);
+
+      const invalid: string[] = [];
+      const messages: string[] = [];
+
+      if (isBlank(nombre)) {
+        invalid.push("register-name");
+        messages.push("Name is required.");
+      }
+      if (isBlank(correo)) {
+        invalid.push("register-email");
+        messages.push("Email is required.");
+      } else if (!isEmail(correo)) {
+        invalid.push("register-email");
+        messages.push("Enter a valid email address.");
+      }
+      if (isBlank(password)) {
+        invalid.push("register-password");
+        messages.push("Password is required.");
+      } else if (password.length < 8) {
+        invalid.push("register-password");
+        messages.push("Password must be at least 8 characters.");
+      }
+      if (idRol === PROVIDER_ID && idTipoProveedor === undefined) {
+        invalid.push("register-provider-type");
+        messages.push("Select a provider type to register as a provider.");
+      }
+      if (telefono && !isCOPhone(telefono)) {
+        invalid.push("register-phone");
+        messages.push("Phone must be exactly 10 digits.");
+      }
+
+      if (invalid.length > 0) {
+        invalid.forEach((id) => markField(id, true));
+        showFormError(errorBox, messages[0]);
+        focusFirstError(invalid);
+        return;
+      }
+
+      // Empty optionals are omitted entirely so the backend stores null,
+      // never an empty string.
+      const payload: RegisterRequest = { nombre, correo, password, idRol };
+      if (apellido) payload.apellido = apellido;
+      if (idTipoDocumento !== undefined) payload.idTipoDocumento = idTipoDocumento;
+      if (numeroDocumento) payload.numeroDocumento = numeroDocumento;
+      if (telefono) payload.telefono = telefono;
+      if (idCiudad !== undefined) payload.idCiudad = idCiudad;
+      if (idRol === PROVIDER_ID && idTipoProveedor !== undefined) {
+        payload.idTipoProveedor = idTipoProveedor;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Creating...";
 
       try {
-        await register({ nombre, correo, password, idRol });
-
-        alert("Account created successfully! Please sign in.");
-        window.location.href = "/login";
+        await register(payload);
+        showFormSuccess(
+          successBox,
+          "Account created successfully! Redirecting to sign in..."
+        );
+        setTimeout(() => {
+          window.location.href = "/login";
+        }, 1200);
       } catch (err) {
-        alert(err instanceof Error ? err.message : "Registration failed");
+        showFormError(
+          errorBox,
+          err instanceof Error ? err.message : "Registration failed"
+        );
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Create Account";
       }
     });
   </script>
