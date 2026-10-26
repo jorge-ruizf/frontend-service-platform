@@ -245,6 +245,119 @@ test.describe("HU-12 — weekly schedule (per service, full replace)", () => {
 /* ───────────────────────── HU-13 ───────────────────────── */
 
 test.describe("HU-13 — spot blocks overlay the schedule grid", () => {
+  /**
+   * Regression: the DEFAULT view (current week, `weekStart = mondayOf(today)`)
+   * failed to draw blocks that already existed when the page loaded. Every
+   * other HU-13 test navigates via `gotoWeek`, so this one deliberately stays
+   * on the freshly-loaded week and re-loads the page after creating the block.
+   *
+   * Today is always inside the current ISO week and always a legal block date
+   * (the API rejects only past dates), so `toISO(new Date())` is the one date
+   * guaranteed to sit in the current week on any run day.
+   */
+  test("a block inside the CURRENT week renders on the default view after reload", async ({
+    request,
+    providerPage,
+  }) => {
+    test.setTimeout(90000);
+    const { jwt } = await loginViaApi(request, providerAccount());
+    const fecha = toISO(new Date());
+    const motivo = `HU13-CUR ${Date.now().toString().slice(-6)}`;
+
+    const created = await (
+      await request.post(`${API}/api/blocks/provider`, {
+        headers: auth(jwt),
+        data: { fecha, horaInicio: "10:00", horaFin: "12:00", motivo },
+      })
+    ).json();
+    expect(created.idBloqueo).toBeTruthy();
+
+    try {
+      // Fresh load — the block pre-exists in the backend, exactly the reported
+      // scenario. Do NOT navigate weeks: stay on the default current week.
+      await providerPage.goto("/dashboard/agenda#calendar");
+      await expect(providerPage.locator("#cal-service option")).not.toHaveCount(1);
+      await providerPage.locator("#cal-service").selectOption(String(OWNED_SERVICE_ID));
+      await expect(providerPage.locator("#cal-add-range")).toBeEnabled();
+      await expect(providerPage.locator(".cal-column")).toHaveCount(7);
+
+      // The column for today must exist and carry the striped overlay.
+      const col = columnFor(providerPage, fecha);
+      await expect(col).toHaveCount(1);
+      await expect(col.locator(".cal-blocked")).toHaveCount(1);
+
+      // The 45° stripe pattern must actually be applied (not a plain fill).
+      const overlay = col.locator(".cal-blocked").first();
+      const bg = await overlay.evaluate(
+        (el) => getComputedStyle(el).backgroundImage
+      );
+      expect(bg).toContain("repeating-linear-gradient");
+
+      // It must sit inside the column's vertical bounds.
+      const box = await overlay.boundingBox();
+      const colBox = await col.boundingBox();
+      expect(box).toBeTruthy();
+      expect(colBox).toBeTruthy();
+      expect(box!.y).toBeGreaterThanOrEqual(colBox!.y - 1);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(
+        colBox!.y + colBox!.height + 1
+      );
+
+      // The side-panel list must show the same block.
+      await expect(
+        providerPage.locator("#blocks-list").filter({ hasText: motivo })
+      ).toHaveCount(1);
+
+      await shoot(providerPage, `${OUT}/hu13-block-overlay-fixed.png`);
+    } finally {
+      await request.delete(`${API}/api/blocks/${created.idBloqueo}`, {
+        headers: auth(jwt),
+      });
+    }
+  });
+
+  test("a FULL-DAY block in the current week shades the whole column", async ({
+    request,
+    providerPage,
+  }) => {
+    test.setTimeout(90000);
+    const { jwt } = await loginViaApi(request, providerAccount());
+    const fecha = toISO(new Date());
+    const motivo = `HU13-CUR-FULL ${Date.now().toString().slice(-6)}`;
+
+    const created = await (
+      await request.post(`${API}/api/blocks/provider`, {
+        headers: auth(jwt),
+        data: { fecha, horaInicio: null, horaFin: null, motivo },
+      })
+    ).json();
+    expect(created.idBloqueo).toBeTruthy();
+
+    try {
+      await providerPage.goto("/dashboard/agenda#calendar");
+      await expect(providerPage.locator("#cal-service option")).not.toHaveCount(1);
+      await providerPage.locator("#cal-service").selectOption(String(OWNED_SERVICE_ID));
+      await expect(providerPage.locator("#cal-add-range")).toBeEnabled();
+
+      const col = columnFor(providerPage, fecha);
+      await expect(col).toHaveCount(1);
+      await expect(col.locator(".cal-dayoff")).toHaveCount(1);
+      await expect(col.locator(".cal-dayoff-badge")).toHaveText(/Day off/i);
+
+      // Full-day overlay must span the entire column height (its own 1px
+      // top/bottom border sits inside the box, so allow a 2px delta).
+      const overlayBox = await col.locator(".cal-dayoff").first().boundingBox();
+      const colBox = await col.boundingBox();
+      expect(Math.abs(overlayBox!.height - colBox!.height)).toBeLessThanOrEqual(2);
+
+      await shoot(providerPage, `${OUT}/hu13-block-full-day-current-week.png`);
+    } finally {
+      await request.delete(`${API}/api/blocks/${created.idBloqueo}`, {
+        headers: auth(jwt),
+      });
+    }
+  });
+
   test("a timed block splits the schedule and can be deleted again", async ({
     request,
     providerPage,
