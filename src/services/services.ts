@@ -32,11 +32,28 @@ export interface ServiceFilters {
 
 export type CreateServiceInput = Omit<Service, "id" | "idProveedor" | "activo">;
 
-/** HU-10 — editable service fields. */
+/**
+ * HU-10 — editable service fields. The backend `PUT /api/services/{id}`
+ * replaces the whole record, so `updateMyService` fills the missing fields
+ * from the cached service before sending.
+ */
 export interface ServiceUpdate {
-  precio?: number;
-  duracion?: number;
+  nombre?: string;
   descripcion?: string;
+  categoria?: string;
+  duracion?: number;
+  precio?: number;
+  idRecursos?: number;
+}
+
+/** Full body accepted by `POST /api/services` and `PUT /api/services/{id}`. */
+export interface ServiceWritePayload {
+  nombre: string;
+  descripcion: string;
+  categoria: string;
+  duracion: number;
+  precio: number;
+  idRecursos: number;
 }
 
 /* ------------------------- Real catalog API ------------------------- */
@@ -56,6 +73,24 @@ export function getServices(filters: ServiceFilters = {}) {
 
 export function createService(data: CreateServiceInput, token: string) {
   return apiFetch<Service>("/api/services", { method: "POST", body: data, token });
+}
+
+/**
+ * HU-10 — `PUT /api/services/{id}` (provider-owned services only).
+ * Requires the complete `ServiceRequest`; partial patches must be merged by
+ * the caller. Foreign services currently answer 400 on `main` (the 403 fix is
+ * still unmerged), so the UI surfaces whichever message the server returns.
+ */
+export function updateService(
+  id: number,
+  data: ServiceWritePayload,
+  token: string
+) {
+  return apiFetch<Service>(`/api/services/${id}`, {
+    method: "PUT",
+    body: data,
+    token,
+  });
 }
 
 /* ----------------- Provider service management (mock) --------------- */
@@ -90,8 +125,14 @@ function upsertLocal(service: Service, dirty: boolean): void {
   const idx = store.services.findIndex((s) => s.id === service.id);
   if (idx >= 0) store.services[idx] = service;
   else store.services.push(service);
-  if (dirty && !store.dirty.includes(String(service.id))) {
-    store.dirty.push(String(service.id));
+  if (dirty) {
+    if (!store.dirty.includes(String(service.id))) {
+      store.dirty.push(String(service.id));
+    }
+  } else {
+    // A server-confirmed record is no longer pending; allow re-sync to
+    // overwrite it with future server truth.
+    store.dirty = store.dirty.filter((id) => id !== String(service.id));
   }
   writeStore(store);
 }
@@ -133,15 +174,50 @@ export function getMyService(id: number): Service | undefined {
 }
 
 /**
- * HU-10 — local edit of price / duration / description.
- * The record is snapshotted locally so a later API re-sync keeps it.
+ * HU-10 — persists edits through `PUT /api/services/{id}`.
+ *
+ * The endpoint is a full replace, so every field is filled from the cached
+ * record unless the patch overrides it. A local mutation is only kept when
+ * the network is unreachable (`ApiError.status === 0`); real 4xx responses
+ * (validation, ownership, missing resource) are surfaced to the caller.
  */
-export function updateMyService(id: number, patch: ServiceUpdate): Service {
+export async function updateMyService(
+  id: number,
+  patch: ServiceUpdate,
+  token: string
+): Promise<Service> {
   const current = getMyService(id);
   if (!current) throw new Error("Service not found");
-  const next: Service = { ...current, ...patch };
-  upsertLocal(next, true);
-  return next;
+
+  // Offline-created records (negative id) never reached the server.
+  if (current.id < 0) {
+    const next: Service = { ...current, ...patch };
+    upsertLocal(next, true);
+    return next;
+  }
+
+  const payload: ServiceWritePayload = {
+    nombre: patch.nombre ?? current.nombre,
+    descripcion: patch.descripcion ?? current.descripcion ?? "",
+    categoria: patch.categoria ?? current.categoria,
+    duracion: patch.duracion ?? current.duracion,
+    precio: patch.precio ?? current.precio,
+    idRecursos: patch.idRecursos ?? current.idRecursos,
+  };
+
+  try {
+    const updated = await updateService(id, payload, token);
+    const merged: Service = { ...current, ...updated };
+    upsertLocal(merged, false);
+    return merged;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 0) {
+      const next: Service = { ...current, ...patch };
+      upsertLocal(next, true);
+      return next;
+    }
+    throw err;
+  }
 }
 
 /** HU-11 — toggles active state; inactive services leave the public catalog. */

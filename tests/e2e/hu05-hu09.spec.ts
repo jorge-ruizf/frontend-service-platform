@@ -1,7 +1,11 @@
 import { test, expect, providerAccount, loginViaApi } from "../fixtures/auth";
+import { shoot, shootElement } from "../fixtures/screenshots";
 
 /**
- * HU-05 (profile read/update) + HU-06 (catalog with categories & filters).
+ * HU-05 (profile read/update) + HU-09 (public catalog with categories & filters).
+ *
+ * Backend HU-06 is account deactivation and lives in
+ * `hu06-inactivation.spec.ts`; this file only covers the public catalog.
  *
  * Both suites assert against the real backend: mutations are verified with
  * GET /api/users/me and then rolled back so the shared dev account is left
@@ -80,7 +84,7 @@ test.describe("HU-05 — profile read & update", () => {
     expect(after.idCiudad).toBe(before.idCiudad);
     expect(after.idTipoDocumento).toBe(before.idTipoDocumento);
 
-    await providerPage.screenshot({ path: `${OUT}/hu05-perfil.png`, fullPage: true });
+    await shootElement(providerPage, "#profile-content", `${OUT}/hu05-perfil.png`);
 
     // Roll back the shared dev account.
     await request.put(`${API}/api/users/me`, {
@@ -162,9 +166,9 @@ test.describe("HU-05 — profile read & update", () => {
   });
 });
 
-/* ───────────────────────── HU-06 ───────────────────────── */
+/* ───────────────────────── HU-09 ───────────────────────── */
 
-test.describe("HU-06 — public catalog, categories & filters", () => {
+test.describe("HU-09 — public catalog, categories & filters", () => {
   test("renders only active services returned by the API", async ({ page, request }) => {
     const catalog = await (await request.get(`${API}/api/services?size=100`)).json();
     const activeNames = new Set(
@@ -241,7 +245,7 @@ test.describe("HU-06 — public catalog, categories & filters", () => {
     // is actually captured — native popups aren't screenshot-able headless).
     await page.$eval("#filter-category", (el) => el.setAttribute("size", "6"));
     await page.locator("#filter-category").scrollIntoViewIfNeeded();
-    await page.screenshot({ path: `${OUT}/hu06-select-dropdown.png`, fullPage: false });
+    await shoot(page, `${OUT}/hu06-select-dropdown.png`, false);
     await page.$eval("#filter-category", (el) => el.removeAttribute("size"));
 
     // Resetting the filter restores every active service.
@@ -253,7 +257,7 @@ test.describe("HU-06 — public catalog, categories & filters", () => {
     await page.goto("/");
     await expect(page.locator("#services-grid .detail-target")).not.toHaveCount(0);
 
-    await page.screenshot({ path: `${OUT}/hu06-catalog.png`, fullPage: true });
+    await shootElement(page, "main", `${OUT}/hu06-catalog.png`);
 
     const firstCard = page.locator("#services-grid .detail-target").first();
     await firstCard.click();
@@ -271,7 +275,7 @@ test.describe("HU-06 — public catalog, categories & filters", () => {
     // the panel is below the fold but full-page mode still includes it.
     await page.waitForTimeout(400);
     await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({ path: `${OUT}/hu06-detail.png`, fullPage: true });
+    await shootElement(page, "#booking-panel", `${OUT}/hu06-detail.png`);
   });
 
   test("catalog cards are centered and equal width", async ({ page }) => {

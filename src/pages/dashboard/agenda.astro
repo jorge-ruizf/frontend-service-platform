@@ -66,6 +66,8 @@ const hatch =
           autoSize={false}
         >
           <div class="p-4 sm:p-6 w-full">
+            <div id="reservations-error" class="hidden mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm"></div>
+
             <div id="loading" class="text-center py-20 text-white/50">
               Loading reservations...
             </div>
@@ -81,6 +83,7 @@ const hatch =
                     <th class="py-3 px-4 text-sm font-medium text-white/50">Service</th>
                     <th class="py-3 px-4 text-sm font-medium text-white/50">Client</th>
                     <th class="py-3 px-4 text-sm font-medium text-white/50">Email</th>
+                    <th class="py-3 px-4 text-sm font-medium text-white/50">Date</th>
                     <th class="py-3 px-4 text-sm font-medium text-white/50">Time</th>
                     <th class="py-3 px-4 text-sm font-medium text-white/50">Status</th>
                   </tr>
@@ -176,7 +179,8 @@ const hatch =
 
         <p class="mt-4 text-xs text-white/35 leading-relaxed">
           Working hours are per service and saved as the whole week — the API replaces every range
-          on save. Reservations carry no date, so booked times cannot be drawn on this grid.
+          on save. Bookings now carry a real date, so the Reservations tab shows the exact day and
+          time of each one.
         </p>
 
         <!-- ============ Side panel (drawer) for editing ============ -->
@@ -297,7 +301,7 @@ const hatch =
       type Bloqueo,
     } from "../../services/blocks";
     import { DIAS_SEMANA } from "../../services/constants";
-    import { apiErrorMessage } from "../../services/api";
+    import { apiErrorMessage, ApiError } from "../../services/api";
     import {
       showFormError,
       clearFormError,
@@ -377,6 +381,7 @@ const hatch =
     const emptyState = document.getElementById("empty-state")!;
     const tableWrapper = document.getElementById("table-wrapper")!;
     const tbody = document.getElementById("reservations-table-body")!;
+    const reservationsError = document.getElementById("reservations-error")!;
     const pagination = document.getElementById("pagination")!;
     const prevBtn = document.getElementById("prev-page") as HTMLButtonElement;
     const nextBtn = document.getElementById("next-page") as HTMLButtonElement;
@@ -397,6 +402,7 @@ const hatch =
       servicioNombre: string;
       clienteNombre: string;
       clienteCorreo: string;
+      fecha?: string;
       fechaInicio: string;
       estado: string;
     }) {
@@ -405,6 +411,7 @@ const hatch =
           <td class="py-3 px-4 text-white font-medium">${escapeHtml(res.servicioNombre)}</td>
           <td class="py-3 px-4 text-white/80">${escapeHtml(res.clienteNombre)}</td>
           <td class="py-3 px-4 text-white/60">${escapeHtml(res.clienteCorreo)}</td>
+          <td class="py-3 px-4 text-white/70 whitespace-nowrap">${escapeHtml(res.fecha || "—")}</td>
           <td class="py-3 px-4 text-white/60">${escapeHtml(toHHMM(res.fechaInicio))}</td>
           <td class="py-3 px-4">
             <span class="${statusColor(res.estado)} text-sm font-medium" data-estado="${escapeHtml(res.estado)}">${escapeHtml(res.estado)}</span>
@@ -423,13 +430,13 @@ const hatch =
       estado: string;
       origen: string;
     }) {
-      const timeLabel = `${res.fecha} ${res.hora}${res.origen === "local" ? " (demo)" : ""}`;
       return `
         <tr class="border-b border-white/5 hover:bg-white/5 transition-colors">
           <td class="py-3 px-4 text-white font-medium">${escapeHtml(res.servicioNombre || `Service #${res.idServicio}`)}</td>
           <td class="py-3 px-4 text-white/80">${escapeHtml(res.clienteNombre)}</td>
           <td class="py-3 px-4 text-white/60">${escapeHtml(res.clienteCorreo)}</td>
-          <td class="py-3 px-4 text-white/60">${escapeHtml(timeLabel)}</td>
+          <td class="py-3 px-4 text-white/70 whitespace-nowrap">${escapeHtml(res.fecha)}</td>
+          <td class="py-3 px-4 text-white/60">${escapeHtml(res.hora)}${res.origen === "local" ? ' <span class="text-xs text-white/35">(demo)</span>' : ""}</td>
           <td class="py-3 px-4">
             <span class="${statusColor(res.estado)} text-sm font-medium">${escapeHtml(res.estado)}</span>
           </td>
@@ -442,6 +449,7 @@ const hatch =
       emptyState.classList.add("hidden");
       tableWrapper.classList.add("hidden");
       pagination.classList.add("hidden");
+      reservationsError.classList.add("hidden");
       tbody.innerHTML = "";
 
       try {
@@ -465,9 +473,21 @@ const hatch =
           prevBtn.disabled = currentPage === 0;
           nextBtn.disabled = currentPage >= totalPages - 1;
         }
-      } catch {
-        // Offline fallback: the local mirror still renders the tab.
+      } catch (err) {
         loading.classList.add("hidden");
+
+        // Real HTTP errors (401/403/500) are surfaced; only an unreachable
+        // backend falls back to the local reservation mirror.
+        if (err instanceof ApiError && err.status !== 0) {
+          reservationsError.textContent = apiErrorMessage(
+            err,
+            "Could not load reservations."
+          );
+          reservationsError.classList.remove("hidden");
+          return;
+        }
+
+        // Offline fallback: the local mirror still renders the tab.
         const local = listLocalReservas({ idProveedor: user!.id });
 
         if (local.length === 0) {
@@ -655,16 +675,20 @@ const hatch =
           const fullDay = dayBlocks.filter(isFullDay);
           const timed = dayBlocks.filter((b) => !isFullDay(b));
 
-          const activeCards = segs
-            .map(
-              (s) => `
+          // A full-day block overrides the working windows underneath: the
+          // column is painted as "day off" instead of showing active ranges.
+          const activeCards = fullDay.length
+            ? ""
+            : segs
+                .map(
+                  (s) => `
                 <div class="cal-active absolute inset-x-0.5 rounded-lg bg-white/12 border border-white/25 backdrop-blur-md px-1.5 py-1 overflow-hidden shadow-[0_4px_14px_rgba(0,0,0,0.25)]"
                      data-ini="${s.ini}" data-fin="${s.fin}"
                      style="top:${px(s.ini)}px;height:${Math.max(ROW_H * 0.7, px(s.fin) - px(s.ini))}px">
                   <p class="text-[10px] leading-tight text-white/90 font-medium">${String(Math.floor(s.ini / 60)).padStart(2, "0")}:${String(s.ini % 60).padStart(2, "0")} – ${String(Math.floor(s.fin / 60)).padStart(2, "0")}:${String(s.fin % 60).padStart(2, "0")}</p>
                 </div>`
-            )
-            .join("");
+                )
+                .join("");
 
           const blockCards = timed
             .map(
@@ -785,21 +809,28 @@ const hatch =
         .join("");
     }
 
+    /**
+     * Reads every visible row without filtering, so DOM index and array index
+     * stay aligned. Filtering here would shift indices when a row is empty and
+     * make the remove button delete the wrong range.
+     */
+    function readRangeRows(): RangoHorario[] {
+      const starts = Array.from(schRanges.querySelectorAll<HTMLInputElement>(".sch-start"));
+      const ends = Array.from(schRanges.querySelectorAll<HTMLInputElement>(".sch-end"));
+
+      return starts.map((el, i) => ({
+        horaInicio: el.value,
+        horaFin: ends[i]?.value ?? "",
+      }));
+    }
+
     /** Pulls the panel inputs back into the in-memory week before saving. */
     function syncRangesFromPanel() {
       const dia = Number(schDay.value);
       const day = semana.find((d) => d.dia === dia);
       if (!day) return;
 
-      const starts = Array.from(schRanges.querySelectorAll<HTMLInputElement>(".sch-start"));
-      const ends = Array.from(schRanges.querySelectorAll<HTMLInputElement>(".sch-end"));
-
-      day.rangos = starts
-        .map((el, i) => ({
-          horaInicio: el.value,
-          horaFin: ends[i]?.value ?? "",
-        }))
-        .filter((r) => r.horaInicio && r.horaFin);
+      day.rangos = readRangeRows().filter((r) => r.horaInicio && r.horaFin);
     }
 
     async function saveWeek() {
@@ -985,6 +1016,31 @@ const hatch =
       clearFormError(schError);
       renderRangesEditor();
     });
+
+    // Delegated because renderRangesEditor() replaces the rows' innerHTML.
+    schRanges.addEventListener("click", (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLElement>(".sch-remove");
+      if (!btn) return;
+
+      const index = Number(btn.dataset.i);
+      const dia = Number(schDay.value);
+      const day = semana.find((d) => d.dia === dia);
+      if (!day || !Number.isInteger(index) || index < 0 || index >= day.rangos.length) {
+        return;
+      }
+
+      // Read current DOM values first so unsaved edits in the other rows are
+      // preserved. Do not call syncRangesFromPanel(): its filtering can shift
+      // the index and delete the wrong range.
+      const rows = readRangeRows();
+      rows.splice(index, 1);
+      day.rangos = rows;
+
+      clearFormError(schError);
+      clearFormSuccess(schSuccess);
+      renderRangesEditor();
+    });
+
     schAddRange.addEventListener("click", () => {
       syncRangesFromPanel();
       const dia = Number(schDay.value);

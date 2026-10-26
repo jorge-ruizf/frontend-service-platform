@@ -35,5 +35,9 @@ export default defineConfig({
     url: WEB_BASE_URL,
     reuseExistingServer: true,
     timeout: 120_000,
+    // Astro auto-daemonizes `astro dev` when it detects an agent runner,
+    // which makes Playwright think the web server exited early. A non-empty
+    // value disables that detection and keeps the process in the foreground.
+    env: { ASTRO_DEV_BACKGROUND: "1" },
   },
 });

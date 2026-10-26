@@ -148,7 +148,7 @@ import LiquidGlass from "../../../components/LiquidGlass.astro";
     import { createMyService } from "../../../services/services";
     import { categoryNames } from "../../../services/categories";
     import { currentToken, isProvider } from "../../../services/storage";
-    import { getOnboardingStatus } from "../../../services/profile";
+    import { getOnboardingStatus, hydrateProviderProfile } from "../../../services/profile";
 
     const authGuard = document.getElementById("auth-guard")!;
     const onboardingGuard = document.getElementById("onboarding-guard")!;
@@ -162,59 +162,73 @@ import LiquidGlass from "../../../components/LiquidGlass.astro";
 
     if (!token || !isProvider()) {
       authGuard.classList.remove("hidden");
-    } else if (!getOnboardingStatus().complete) {
-      // HU-02: block service creation until specialty + phone exist.
-      onboardingGuard.classList.remove("hidden");
     } else {
-      formContent.classList.remove("hidden");
-
-      // HU-07: category suggestions come from the managed category list.
-      const datalist = document.getElementById("category-list");
-      if (datalist) {
-        categoryNames().forEach((name) => {
-          const option = document.createElement("option");
-          option.value = name;
-          datalist.appendChild(option);
-        });
-      }
-
-      form.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        errorDiv.classList.add("hidden");
-        successDiv.classList.add("hidden");
-        submitBtn.disabled = true;
-        submitBtn.textContent = "Creating...";
-
-        const data = {
-          nombre: (document.getElementById("svc-name") as HTMLInputElement).value,
-          descripcion: (document.getElementById("svc-description") as HTMLTextAreaElement).value,
-          categoria: (document.getElementById("svc-category") as HTMLInputElement).value,
-          duracion: Number((document.getElementById("svc-duration") as HTMLInputElement).value),
-          precio: Number((document.getElementById("svc-price") as HTMLInputElement).value),
-          idRecursos: Number((document.getElementById("svc-resources") as HTMLInputElement).value),
-        };
-
+      void (async () => {
+        // The session cache carries only id/nombre/correo; refresh it so the
+        // onboarding gate reflects the server instead of a sparse cache.
         try {
-          const created = await createMyService(data, token!);
-
-          successDiv.textContent =
-            created.id < 0
-              ? "Service saved locally (API offline). Redirecting..."
-              : "Service created successfully! Redirecting...";
-          successDiv.classList.remove("hidden");
-          form.reset();
-
-          setTimeout(() => {
-            window.location.href = "/dashboard/servicios";
-          }, 1500);
-        } catch (err) {
-          errorDiv.textContent = err instanceof Error ? err.message : "Failed to create service";
-          errorDiv.classList.remove("hidden");
-        } finally {
-          submitBtn.disabled = false;
-          submitBtn.textContent = "Create Service";
+          await hydrateProviderProfile(token);
+        } catch {
+          // Offline: fall through and gate on whatever cache exists.
         }
-      });
+
+        if (!getOnboardingStatus().complete) {
+          // HU-02: block service creation until specialty + phone exist.
+          onboardingGuard.classList.remove("hidden");
+          return;
+        }
+
+        formContent.classList.remove("hidden");
+
+        // HU-07: category suggestions come from the managed category list.
+        const datalist = document.getElementById("category-list");
+        if (datalist) {
+          const names = await categoryNames(token);
+          names.forEach((name) => {
+            const option = document.createElement("option");
+            option.value = name;
+            datalist.appendChild(option);
+          });
+        }
+
+        form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          errorDiv.classList.add("hidden");
+          successDiv.classList.add("hidden");
+          submitBtn.disabled = true;
+          submitBtn.textContent = "Creating...";
+
+          const data = {
+            nombre: (document.getElementById("svc-name") as HTMLInputElement).value,
+            descripcion: (document.getElementById("svc-description") as HTMLTextAreaElement).value,
+            categoria: (document.getElementById("svc-category") as HTMLInputElement).value,
+            duracion: Number((document.getElementById("svc-duration") as HTMLInputElement).value),
+            precio: Number((document.getElementById("svc-price") as HTMLInputElement).value),
+            idRecursos: Number((document.getElementById("svc-resources") as HTMLInputElement).value),
+          };
+
+          try {
+            const created = await createMyService(data, token);
+
+            successDiv.textContent =
+              created.id < 0
+                ? "Service saved locally (API offline). Redirecting..."
+                : "Service created successfully! Redirecting...";
+            successDiv.classList.remove("hidden");
+            form.reset();
+
+            setTimeout(() => {
+              window.location.href = "/dashboard/servicios";
+            }, 1500);
+          } catch (err) {
+            errorDiv.textContent = err instanceof Error ? err.message : "Failed to create service";
+            errorDiv.classList.remove("hidden");
+          } finally {
+            submitBtn.disabled = false;
+            submitBtn.textContent = "Create Service";
+          }
+        });
+      })();
     }
   </script>
 </Layout>

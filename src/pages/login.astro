@@ -30,16 +30,6 @@ import LiquidGlass from "../components/LiquidGlass.astro";
           />
         </div>
         <div id="login-error" class="hidden mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm"></div>
-        <div id="login-deactivated" class="hidden mb-4 p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-300 text-sm">
-          <p class="mb-2">This account was deactivated (demo mode).</p>
-          <button
-            type="button"
-            id="restore-account"
-            class="px-3 py-1 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all text-xs"
-          >
-            Restore account (demo)
-          </button>
-        </div>
         <button
           type="submit"
           class="w-full bg-white text-black font-medium py-2 rounded-full transition-all hover:bg-white/90"
@@ -57,35 +47,22 @@ import LiquidGlass from "../components/LiquidGlass.astro";
 
   <script>
     import { login } from "../services/auth";
-    import { STORAGE_KEYS, removeKey } from "../services/storage";
-    import { getOnboardingStatus, isDeactivated, hydrateProviderProfile } from "../services/profile";
+    import { STORAGE_KEYS } from "../services/storage";
+    import { getOnboardingStatus, hydrateProviderProfile } from "../services/profile";
     import { showFormError, clearFormError } from "../utils/validation";
 
     const form = document.getElementById("login-form") as HTMLFormElement;
     const errorBox = document.getElementById("login-error");
-    const deactivatedBox = document.getElementById("login-deactivated");
-
-    document.getElementById("restore-account")?.addEventListener("click", () => {
-      removeKey(STORAGE_KEYS.deactivated);
-      deactivatedBox?.classList.add("hidden");
-    });
 
     form?.addEventListener("submit", async (e) => {
       e.preventDefault();
       clearFormError(errorBox);
-      deactivatedBox?.classList.add("hidden");
 
       const correo = (document.getElementById("login-email") as HTMLInputElement).value;
       const password = (document.getElementById("login-password") as HTMLInputElement).value;
 
       try {
         const data = await login({ correo, password });
-
-        // HU-06 demo guard: block the session for a locally deactivated account.
-        if (isDeactivated(data.idUsuario)) {
-          deactivatedBox?.classList.remove("hidden");
-          return;
-        }
 
         localStorage.setItem(STORAGE_KEYS.jwt, data.jwt);
         localStorage.setItem(

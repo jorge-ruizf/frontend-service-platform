@@ -211,7 +211,8 @@ const saveBtn =
     </div>
 
     <div id="pending-clear" class="hidden mb-4 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm">
-      No pending reservations — you can deactivate your account.
+      No pending reservations found. The backend still has the final say when you confirm —
+      accounts with active bookings are rejected.
     </div>
 
     <div class="flex gap-3">
@@ -561,24 +562,35 @@ const saveBtn =
           confirmDeactivate.disabled = true;
           deactivateModal.classList.remove("hidden");
 
-          void hasPendingReservations().then(({ count, items }) => {
-            pendingLoading.classList.add("hidden");
+          void hasPendingReservations()
+            .then(({ count, items }) => {
+              pendingLoading.classList.add("hidden");
 
-            if (count > 0) {
-              pendingSummary.textContent = `Blocked: ${count} pending reservation${count === 1 ? "" : "s"}.`;
-              pendingList.innerHTML = items
-                .map(
-                  (r) =>
-                    `<li class="text-white/70">• ${formatDateLabel(r.fecha)} ${r.hora} — ${r.servicioNombre || "Service #${r.idServicio}"}</li>`
-                )
-                .join("");
+              if (count > 0) {
+                pendingSummary.textContent = `Blocked: ${count} pending reservation${count === 1 ? "" : "s"}.`;
+                pendingList.innerHTML = items
+                  .map(
+                    (r) =>
+                      `<li class="text-white/70">• ${formatDateLabel(r.fecha)} ${r.hora} — ${r.servicioNombre || "Service #${r.idServicio}"}</li>`
+                  )
+                  .join("");
+                pendingWarning.classList.remove("hidden");
+                return;
+              }
+
+              pendingClear.classList.remove("hidden");
+              confirmDeactivate.disabled = false;
+            })
+            .catch((err) => {
+              pendingLoading.classList.add("hidden");
+              pendingSummary.textContent = apiErrorMessage(
+                err,
+                "Could not check your reservations."
+              );
+              pendingList.innerHTML = "";
               pendingWarning.classList.remove("hidden");
-              return;
-            }
-
-            pendingClear.classList.remove("hidden");
-            confirmDeactivate.disabled = false;
-          });
+              confirmDeactivate.disabled = false;
+            });
         });
 
         confirmDeactivate.addEventListener("click", async () => {
@@ -590,8 +602,10 @@ const saveBtn =
             clearSession();
             window.location.href = "/login";
           } catch (err) {
-            pendingSummary.textContent =
-              err instanceof Error ? err.message : "Deactivation failed";
+            pendingSummary.textContent = apiErrorMessage(
+              err,
+              "Deactivation failed"
+            );
             pendingList.innerHTML = "";
             pendingWarning.classList.remove("hidden");
             pendingClear.classList.add("hidden");

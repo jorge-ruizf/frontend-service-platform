@@ -1,20 +1,7 @@
 import { apiFetch, ApiError } from "./api";
+import type { ReservaRequest, ReservaResponse } from "./types/api";
 import { STORAGE_KEYS, readJSON, writeJSON, currentUser } from "./storage";
 import { todayISO } from "../utils/dates";
-
-interface ReservaRequest {
-  idServicio: number;
-  fechaInicio: string;
-}
-
-interface ReservaResponse {
-  id: number;
-  servicioNombre: string;
-  clienteNombre: string;
-  clienteCorreo: string;
-  fechaInicio: string;
-  estado: string;
-}
 
 interface PaginatedResponse<T> {
   content: T[];
@@ -24,7 +11,7 @@ interface PaginatedResponse<T> {
   size: number;
 }
 
-/** Extra context the page has but the backend does not accept yet. */
+/** Extra context the page has but the API response does not echo back. */
 export interface LocalBookingContext {
   /** YYYY-MM-DD of the booked slot. */
   fecha: string;
@@ -36,13 +23,17 @@ export interface LocalBookingContext {
 export interface CreateReservationResult {
   /** True when the booking was only stored locally (API unreachable). */
   demo: boolean;
+  /** Server response when the real request succeeded. */
+  reservation?: ReservaResponse;
 }
 
 /**
- * Books a slot. Real POST first (the backend expects a time-only
- * `fechaInicio`); the local mirror always records fecha + hora so
- * availability, the agenda fallback and the deactivation guard work.
- * Network failure falls back to a local-only booking (demo mode).
+ * Books a slot through `POST /api/reservations`.
+ *
+ * The backend now requires both `fecha` (YYYY-MM-DD) and `fechaInicio`
+ * (HH:mm) and returns the booking with a real date. The local mirror keeps
+ * the offline demo path and pending-reservation preflight working; real 4xx
+ * responses are surfaced and never silently mirrored.
  */
 export async function createReservation(
   data: ReservaRequest,
@@ -68,13 +59,13 @@ export async function createReservation(
   };
 
   try {
-    await apiFetch<ReservaResponse>("/api/reservations", {
+    const reservation = await apiFetch<ReservaResponse>("/api/reservations", {
       method: "POST",
       body: data,
       token,
     });
     mirror("api");
-    return { demo: false };
+    return { demo: false, reservation };
   } catch (err) {
     if (err instanceof ApiError && err.status !== 0) throw err;
     mirror("local");
@@ -90,10 +81,9 @@ export function getProviderReservations(page = 0, size = 10, token: string) {
 }
 
 /* -------------------------------------------------------------------------
- * Local reservation mirror (Sprint 2).
- * Every booking is recorded here so availability (HU-14), the provider
- * agenda fallback and the deactivation guard (HU-06) can work before the
- * backend exposes date-aware reservation endpoints.
+ * Local reservation mirror (offline demo only).
+ * The API is the source of truth; this mirror keeps the booking panel and
+ * deactivation preflight usable when the backend cannot be reached.
  * ---------------------------------------------------------------------- */
 
 export interface LocalReserva {
@@ -104,7 +94,7 @@ export interface LocalReserva {
   fecha: string;
   /** HH:mm */
   hora: string;
-  estado: "ACTIVA" | "CANCELADA" | "FINALIZADA";
+  estado: "ACTIVA" | "CANCELADA" | "COMPLETADA";
   clienteNombre: string;
   clienteCorreo: string;
   servicioNombre?: string;

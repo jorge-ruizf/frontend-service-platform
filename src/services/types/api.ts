@@ -130,32 +130,106 @@ export interface BloqueoResponse {
   motivo?: string;
 }
 
+/* ── HU-14 · availability ────────────────────────────────────────────────── */
+
+/**
+ * `AvailabilityResponse` — returned by
+ * `GET /api/availability?serviceId={id}&fecha=YYYY-MM-DD`.
+ *
+ * The endpoint is authenticated (any role) and is the authoritative source
+ * for client slot availability: it combines the service schedule, provider
+ * blocks and active reservations server-side.
+ *
+ * NOTE: `slots` are emitted at the service's listed `duracion` granularity
+ * (e.g. one 300-minute block). The frontend renders each slot 1:1, keeping the
+ * server's `horaInicio`/`horaFin` and state without any client-side
+ * subdivision.
+ */
+export interface AvailabilityResponse {
+  fecha?: string;
+  idServicio?: number;
+  duracionMinutos?: number;
+  slots?: AvailabilitySlotResponse[];
+}
+
+/** Slots are serialised with `HH:mm:ss` times. */
+export interface AvailabilitySlotResponse {
+  horaInicio?: string;
+  horaFin?: string;
+  estado?: AvailabilitySlotEstado;
+}
+
+export type AvailabilitySlotEstado = "LIBRE" | "OCUPADA" | "BLOQUEADA";
+
 /* ── HU-10 / HU-14 · reservations ────────────────────────────────────────── */
 
 /**
  * `ReservaRequest` — body of `POST /api/reservations` (CLIENTE only).
  *
- * ⚠️ `fechaInicio` is a **time-only** "HH:mm" string. The `Reservas` table
- * stores a `LocalTime`, so a booking has **no date component** — availability
- * and the agenda therefore cannot be grouped by day from the API alone.
+ * The backend converts `fecha` + `fechaInicio` to a Bogota-time `Instant`
+ * before persisting, so both fields are mandatory.
  */
 export interface ReservaRequest {
   idServicio: number;
+  /** YYYY-MM-DD */
+  fecha: string;
+  /** HH:mm (the backend also accepts HH:mm:ss) */
   fechaInicio: string;
 }
 
 /**
  * `ReservaResponse` — returned by `POST /api/reservations` and
- * `GET /api/reservations/provider` (paged). Note the absence of `idServicio`,
- * `idProveedor` and any date. `estado` is one of `EstadoReserva`.
+ * `GET /api/reservations/provider` (paged). `fecha` and `fechaInicio` are
+ * derived from the stored Instant in America/Bogota.
  */
 export interface ReservaResponse {
   id?: number;
   servicioNombre?: string;
   clienteNombre?: string;
   clienteCorreo?: string;
+  fecha?: string;
   fechaInicio?: string;
   estado?: string;
+  valorAcordado?: number;
+  duracionAcordada?: number;
+}
+
+/** `ReservaSummaryResponse` — `GET /api/clients/{id}/reservations`. */
+export interface ReservaSummaryResponse {
+  id?: number;
+  servicioNombre?: string;
+  fecha?: string;
+  fechaInicio?: string;
+  estado?: string;
+}
+
+/* ── HU-07 · categories ──────────────────────────────────────────────────── */
+
+/**
+ * `CategoriaResponse` — `GET/POST /api/categories`.
+ * `GET` requires an authenticated session; `POST` is provider/admin only.
+ */
+export interface CategoriaResponse {
+  id?: number;
+  nombre?: string;
+  descripcion?: string;
+}
+
+/** `CategoriaRequest` — body of `POST /api/categories`. */
+export interface CategoriaRequest {
+  nombre: string;
+  descripcion?: string;
+}
+
+/* ── HU-06 · account deactivation ────────────────────────────────────────── */
+
+/**
+ * `InactivarCuentaRequest` — body of `PATCH /api/users/me/inactivate`.
+ * The backend rejects the request with 400 when the account still has active
+ * reservations. There is no reactivation endpoint.
+ */
+export interface InactivarCuentaRequest {
+  confirmar: true;
 }
 
 /**

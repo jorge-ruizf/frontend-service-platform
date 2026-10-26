@@ -193,8 +193,8 @@ const ghostBtn =
       }`;
     }
 
-    function renderCategories() {
-      const cats = listCategories();
+    async function renderCategories() {
+      const cats = await listCategories(token);
       categoriesList.innerHTML = cats
         .map(
           (c) => `
@@ -264,7 +264,7 @@ const ghostBtn =
       categoryModal.classList.remove("hidden");
     });
 
-    categoryForm.addEventListener("submit", (e) => {
+    categoryForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       clearFormError(categoryError);
       clearFormSuccess(categorySuccess);
@@ -283,15 +283,15 @@ const ghostBtn =
       categorySubmit.textContent = "Creating...";
 
       try {
-        const created = createCategory(nombre);
+        const created = await createCategory(nombre, token);
         showFormSuccess(categorySuccess, `Category "${created.nombre}" created.`);
-        renderCategories();
+        await renderCategories();
         setTimeout(() => categoryModal.classList.add("hidden"), 900);
       } catch (err) {
         markField("cat-name", true);
         showFormError(
           categoryError,
-          err instanceof Error ? err.message : "Could not create the category"
+          apiErrorMessage(err, "Could not create the category")
         );
       } finally {
         categorySubmit.disabled = false;
@@ -324,7 +324,7 @@ const ghostBtn =
       editModal.classList.remove("hidden");
     }
 
-    editForm.addEventListener("submit", (e) => {
+    editForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       clearFormError(editError);
       clearFormSuccess(editSuccess);
@@ -363,14 +363,23 @@ const ghostBtn =
       editSubmit.textContent = "Saving...";
 
       try {
-        updateMyService(editingId, { descripcion, duracion, precio });
+        const updated = await updateMyService(
+          editingId,
+          { descripcion, duracion, precio },
+          token!
+        );
         renderServices();
-        showFormSuccess(editSuccess, "Service updated.");
+        showFormSuccess(
+          editSuccess,
+          updated.id < 0
+            ? "Service updated locally (API offline)."
+            : "Service updated."
+        );
         setTimeout(() => editModal.classList.add("hidden"), 900);
       } catch (err) {
         showFormError(
           editError,
-          err instanceof Error ? err.message : "Could not update the service"
+          apiErrorMessage(err, "Could not update the service")
         );
       } finally {
         editSubmit.disabled = false;
@@ -456,7 +465,7 @@ const ghostBtn =
         await syncMyServices(user.id, token!);
         loading.classList.add("hidden");
         renderServices();
-        renderCategories();
+        await renderCategories();
       })();
     }
   </script>

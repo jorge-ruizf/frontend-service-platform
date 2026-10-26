@@ -10,16 +10,41 @@
 
 ## Summary Table
 
+Live inventory from `GET /v3/api-docs` (Spring security is method-level, so the
+OpenAPI `security` block is empty — the roles below come from the running
+controllers).
+
 | # | Method | Path | Auth Required | Target Module |
 | --- | --- | --- | --- | --- |
 | 1 | `POST` | `/api/auth/login` | Public | Auth |
 | 2 | `POST` | `/api/users/register` | Public | Users |
-| 3 | `GET` | `/api/roles` | Public | Users |
-| 4 | `GET` | `/api/services` | Public | Services |
-| 5 | `POST` | `/api/services` | `ROLE_PROVEEDOR` | Services |
-| 6 | `GET` | `/api/clients` | `ROLE_PROVEEDOR`, `ROLE_ADMIN` | Clients |
-| 7 | `GET` | `/api/clients/{id}` | `ROLE_PROVEEDOR`, `ROLE_ADMIN` | Clients |
-| 8 | `GET` | `/api/clients/{id}/reservations` | `ROLE_PROVEEDOR`, `ROLE_ADMIN` | Clients |
+| 3 | `GET` | `/api/users/me` | Bearer (any role) | Users |
+| 4 | `PUT` | `/api/users/me` | Bearer (any role) | Users |
+| 5 | `PUT` | `/api/users/me/provider-onboarding` | `ROLE_PROVEEDOR` | Users |
+| 6 | `PATCH` | `/api/users/me/inactivate` | Bearer (any role) | Users |
+| 7 | `GET` | `/api/roles` | Public | Users |
+| 8 | `GET` | `/api/services` | Public | Services |
+| 9 | `POST` | `/api/services` | `ROLE_PROVEEDOR` | Services |
+| 10 | `PUT` | `/api/services/{id}` | `ROLE_PROVEEDOR` (owner) | Services |
+| 11 | `PATCH` | `/api/services/{id}/inactivate` | `ROLE_PROVEEDOR` (owner) | Services |
+| 12 | `GET` | `/api/categories` | Bearer (any role) | Categories |
+| 13 | `POST` | `/api/categories` | `ROLE_PROVEEDOR` / `ROLE_ADMIN` | Categories |
+| 14 | `GET` | `/api/schedules/service/{serviceId}` | Bearer | Schedules |
+| 15 | `POST` | `/api/schedules/service/{serviceId}` | `ROLE_PROVEEDOR` (owner) | Schedules |
+| 16 | `GET` | `/api/blocks/provider` | `ROLE_PROVEEDOR` | Blocks |
+| 17 | `POST` | `/api/blocks/provider` | `ROLE_PROVEEDOR` | Blocks |
+| 18 | `DELETE` | `/api/blocks/{id}` | `ROLE_PROVEEDOR` (owner) | Blocks |
+| 19 | `GET` | `/api/availability` | Bearer (any role) | Availability |
+| 20 | `POST` | `/api/reservations` | `ROLE_CLIENTE` | Reservations |
+| 21 | `GET` | `/api/reservations/provider` | `ROLE_PROVEEDOR` | Reservations |
+| 22 | `GET` | `/api/clients` | `ROLE_PROVEEDOR`, `ROLE_ADMIN` | Clients |
+| 23 | `GET` | `/api/clients/{id}` | `ROLE_PROVEEDOR`, `ROLE_ADMIN` | Clients |
+| 24 | `GET` | `/api/clients/{id}/reservations` | `ROLE_PROVEEDOR`, `ROLE_ADMIN` | Clients |
+
+> The detailed sections below cover only the original endpoints. For the full
+> request/response shapes of 8–24, read the live spec
+> (`http://localhost:8080/v3/api-docs`) and the mirrors in
+> `src/services/types/api.ts`.
 
 ---
 

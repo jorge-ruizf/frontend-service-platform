@@ -1,4 +1,5 @@
 import { test, expect, providerAccount, loginViaApi } from "../fixtures/auth";
+import { shootElement } from "../fixtures/screenshots";
 
 /**
  * HU-02 smoke: the provider onboarding view is authenticated, renders the
@@ -53,10 +54,7 @@ test.describe("Provider onboarding (HU-02)", () => {
     await expect(providerPage.locator("#onboarding-content")).toBeVisible();
 
     // Visual verification of the glass card contrast / alignment.
-    await providerPage.screenshot({
-      path: `${SCREENSHOT_DIR}/provider-onboarding.png`,
-      fullPage: true,
-    });
+    await shootElement(providerPage, "#onboarding-content", `${SCREENSHOT_DIR}/provider-onboarding.png`);
 
     const newPhone = "3009998877";
     await providerPage.locator("#ob-provider-type").selectOption("2");

@@ -1,4 +1,6 @@
 import { test, expect, providerAccount, clientAccount, loginViaApi } from "../fixtures/auth";
+import { findFreeSlot } from "../fixtures/slots";
+import { shootElement } from "../fixtures/screenshots";
 
 /**
  * HU-10 (client booking) · HU-12 (weekly schedule) · HU-13 (spot blocking) ·
@@ -36,14 +38,10 @@ const toISO = (d: Date) =>
   `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 /**
- * The Astro dev toolbar is pinned over the document and floats into full-page
- * captures, obscuring the very content under review. It exists only in dev
- * mode, so hiding it keeps the screenshots representative of production.
+ * Element screenshots of the relevant card: full-page captures stitch tall
+ * glass surfaces and can double-expose the fixed Navbar/backdrop. See
+ * `tests/fixtures/screenshots.ts`.
  */
-async function shoot(page: import("@playwright/test").Page, path: string) {
-  await page.addStyleTag({ content: "astro-dev-toolbar { display: none !important; }" });
-  await page.screenshot({ path, fullPage: true });
-}
 
 function isoWeekMonday(iso: string): Date {
   const [y, m, d] = iso.split("-").map(Number);
@@ -120,7 +118,7 @@ test.describe("HU-12 — weekly schedule (per service, full replace)", () => {
     const active = await col.locator(".cal-active").count();
     expect(active).toBe(mondayRows.length);
 
-    await shoot(providerPage, `${OUT}/hu12-calendar.png`);
+    await shootElement(providerPage, "#tab-calendar", `${OUT}/hu12-calendar.png`);
   });
 
   test("saving from the side panel replaces the whole week and keeps split shifts", async ({
@@ -195,6 +193,130 @@ test.describe("HU-12 — weekly schedule (per service, full replace)", () => {
       })
     ).json();
     expect(restored).toHaveLength(original.length);
+  });
+
+  test("removing one range deletes exactly that row and keeps the rest", async ({
+    request,
+    providerPage,
+  }) => {
+    const { jwt } = await loginViaApi(request, providerAccount());
+    const readSchedule = async () =>
+      (await request.get(`${API}/api/schedules/service/${OWNED_SERVICE_ID}`, {
+        headers: auth(jwt),
+      })).json();
+
+    const original = await readSchedule();
+    const mondayRows = original.filter(
+      (r: { idDiaSemana: number }) => r.idDiaSemana === 1
+    );
+    test.skip(
+      mondayRows.length < 2,
+      "Live schedule no longer has a Monday split shift to remove."
+    );
+
+    const monday = nextWeekdayOnOrAfter(1, 1);
+    await gotoWeek(providerPage, monday);
+
+    try {
+      await providerPage.locator("#cal-add-range").click();
+      await expect(providerPage.locator("#cal-panel")).toBeVisible();
+      await providerPage.locator("#sch-day").selectOption("1");
+
+      const starts = providerPage.locator(".sch-start");
+      const ends = providerPage.locator(".sch-end");
+      await expect(starts).toHaveCount(mondayRows.length);
+
+      const firstStart = await starts.nth(0).inputValue();
+      const secondStart = await starts.nth(1).inputValue();
+
+      // In-progress edit that must survive the deletion of another row.
+      await ends.nth(0).fill("12:30");
+
+      await providerPage.locator('.sch-remove[data-i="1"]').click();
+      await expect(starts).toHaveCount(mondayRows.length - 1);
+      await expect(starts.nth(0)).toHaveValue(firstStart);
+      await expect(ends.nth(0)).toHaveValue("12:30");
+
+      const remaining = await starts.evaluateAll((els) =>
+        els.map((el) => (el as HTMLInputElement).value)
+      );
+      expect(remaining, "the clicked row must be gone").not.toContain(secondStart);
+
+      await shootElement(providerPage, "#cal-panel", `${OUT}/hu12-range-removed.png`);
+
+      await providerPage.locator("#sch-save").click();
+      await expect(providerPage.locator("#sch-success")).toBeVisible();
+
+      const after = await readSchedule();
+      const mondayAfter = after.filter(
+        (r: { idDiaSemana: number }) => r.idDiaSemana === 1
+      );
+
+      expect(mondayAfter).toHaveLength(mondayRows.length - 1);
+      expect(
+        mondayAfter.some(
+          (r: { horaInicio: string; horaFin: string }) =>
+            r.horaInicio.slice(0, 5) === firstStart && r.horaFin.slice(0, 5) === "12:30"
+        ),
+        "the surviving range keeps the unsaved edit"
+      ).toBe(true);
+      expect(
+        mondayAfter.some(
+          (r: { horaInicio: string }) => r.horaInicio.slice(0, 5) === secondStart
+        ),
+        "the removed range is not submitted"
+      ).toBe(false);
+    } finally {
+      // Full replace again — restoring the original row set is the rollback.
+      await request.post(`${API}/api/schedules/service/${OWNED_SERVICE_ID}`, {
+        headers: auth(jwt),
+        data: original.map(
+          (r: { idDiaSemana: number; horaInicio: string; horaFin: string }) => ({
+            idDiaSemana: r.idDiaSemana,
+            horaInicio: r.horaInicio.slice(0, 5),
+            horaFin: r.horaFin.slice(0, 5),
+          })
+        ),
+      });
+    }
+  });
+
+  test("removing the first range deletes index 0, not the last row", async ({
+    request,
+    providerPage,
+  }) => {
+    const { jwt } = await loginViaApi(request, providerAccount());
+    const original = await (
+      await request.get(`${API}/api/schedules/service/${OWNED_SERVICE_ID}`, {
+        headers: auth(jwt),
+      })
+    ).json();
+    const mondayRows = original.filter(
+      (r: { idDiaSemana: number }) => r.idDiaSemana === 1
+    );
+    test.skip(
+      mondayRows.length < 2,
+      "Live schedule no longer has a Monday split shift to remove."
+    );
+
+    const monday = nextWeekdayOnOrAfter(1, 1);
+    await gotoWeek(providerPage, monday);
+
+    await providerPage.locator("#cal-add-range").click();
+    await expect(providerPage.locator("#cal-panel")).toBeVisible();
+    await providerPage.locator("#sch-day").selectOption("1");
+
+    const starts = providerPage.locator(".sch-start");
+    await expect(starts).toHaveCount(mondayRows.length);
+    const secondStart = await starts.nth(1).inputValue();
+
+    await providerPage.locator('.sch-remove[data-i="0"]').click();
+    await expect(starts).toHaveCount(mondayRows.length - 1);
+    await expect(starts.nth(0)).toHaveValue(secondStart);
+
+    // UI-only assertion: close without saving so the shared schedule is intact.
+    await providerPage.locator("#panel-close").click();
+    await expect(providerPage.locator("#cal-panel")).toBeHidden();
   });
 
   test("never offers a service the signed-in provider does not own", async ({
@@ -308,7 +430,7 @@ test.describe("HU-13 — spot blocks overlay the schedule grid", () => {
         providerPage.locator("#blocks-list").filter({ hasText: motivo })
       ).toHaveCount(1);
 
-      await shoot(providerPage, `${OUT}/hu13-block-overlay-fixed.png`);
+      await shootElement(providerPage, "#tab-calendar", `${OUT}/hu13-block-overlay-fixed.png`);
     } finally {
       await request.delete(`${API}/api/blocks/${created.idBloqueo}`, {
         headers: auth(jwt),
@@ -350,7 +472,7 @@ test.describe("HU-13 — spot blocks overlay the schedule grid", () => {
       const colBox = await col.boundingBox();
       expect(Math.abs(overlayBox!.height - colBox!.height)).toBeLessThanOrEqual(2);
 
-      await shoot(providerPage, `${OUT}/hu13-block-full-day-current-week.png`);
+      await shootElement(providerPage, "#tab-calendar", `${OUT}/hu13-block-full-day-current-week.png`);
     } finally {
       await request.delete(`${API}/api/blocks/${created.idBloqueo}`, {
         headers: auth(jwt),
@@ -399,7 +521,13 @@ test.describe("HU-13 — spot blocks overlay the schedule grid", () => {
       await expect(col.locator(".cal-blocked")).toHaveCount(1);
       await expect(col.locator(".cal-active")).toHaveCount(2);
 
-      await shoot(providerPage, `${OUT}/hu13-blocks.png`);
+      // The drawer is `fixed inset-y-0`, so its height follows the viewport.
+      // Give it enough room that the success box and the submit button are
+      // fully visible instead of clipped by the form's scroll container.
+      const drawerViewport = providerPage.viewportSize()!;
+      await providerPage.setViewportSize({ width: drawerViewport.width, height: 900 });
+      await shootElement(providerPage, "#cal-panel", `${OUT}/hu13-blocks.png`);
+      await providerPage.setViewportSize(drawerViewport);
 
       // Delete straight from the side panel list.
       const row = providerPage
@@ -544,7 +672,7 @@ test.describe("HU-14 — provider reservations render real statuses", () => {
       )
     ).toHaveCount(0);
 
-    await shoot(providerPage, `${OUT}/hu14-reservations.png`);
+    await shootElement(providerPage, "#tab-reservations", `${OUT}/hu14-reservations.png`);
   });
 
   test("PATCH /services/{id}/inactivate is one-way and ownership-guarded", async ({
@@ -593,7 +721,7 @@ test.describe("HU-14 — provider reservations render real statuses", () => {
 /* ───────────────────────── HU-10 ───────────────────────── */
 
 test.describe("HU-10 — client booking posts for real", () => {
-  test("slot grid is labelled as indicative and submits a real reservation", async ({
+  test("live availability grid submits fecha + fechaInicio", async ({
     request,
     clientPage,
   }) => {
@@ -609,6 +737,9 @@ test.describe("HU-10 — client booking posts for real", () => {
       return res.ok() ? (await res.json()).totalElements : null;
     };
 
+    const slot = await findFreeSlot(request, client.jwt, OWNED_SERVICE_ID);
+    test.skip(!slot, "No free slot for the owned service in the available scan window.");
+
     const before = await countReservations();
 
     await clientPage.goto("/");
@@ -623,19 +754,17 @@ test.describe("HU-10 — client booking posts for real", () => {
     await card.click();
     await expect(clientPage.locator("#booking-panel")).toBeVisible();
 
-    // The client cannot read a provider schedule (403), so the grid says so.
-    await expect(clientPage.locator("#booking-slots-group")).toContainText(
+    // HU-14 now comes from GET /api/availability, so the old "indicative only"
+    // fallback copy must be gone.
+    await expect(clientPage.locator("#booking-slots-group")).not.toContainText(
       /indicative only/i
     );
 
-    // Service 6 only works Monday & Tuesday; a Sunday yields an empty grid.
-    const fecha = nextWeekdayOnOrAfter(1, 1);
-
-    await clientPage.locator("#booking-date").fill(fecha);
-    const slot = clientPage.locator("#booking-slots .slot-btn").first();
-    await expect(slot).toBeVisible();
-    await slot.click();
-    await expect(clientPage.locator("#booking-slot")).not.toHaveValue("");
+    await clientPage.locator("#booking-date").fill(slot!.fecha);
+    const chip = clientPage.locator(`#booking-slots .slot-btn[data-hora="${slot!.hora}"]`);
+    await expect(chip).toBeVisible();
+    await chip.click();
+    await expect(clientPage.locator("#booking-slot")).toHaveValue(slot!.hora);
 
     const [response] = await Promise.all([
       clientPage.waitForResponse(
@@ -647,8 +776,19 @@ test.describe("HU-10 — client booking posts for real", () => {
       clientPage.locator("#booking-submit").click({ force: true }),
     ]);
 
+    // Contract assertion: the payload must carry both the date and the time.
+    expect(response.request().postDataJSON()).toMatchObject({
+      idServicio: OWNED_SERVICE_ID,
+      fecha: slot!.fecha,
+      fechaInicio: slot!.hora,
+    });
     expect(response.status()).toBeLessThan(300);
     expect(client.idUsuario).toBeGreaterThan(0);
+
+    // The grid refreshes from the API: the booked slot is no longer selectable.
+    await expect(
+      clientPage.locator(`#booking-slots [data-hora="${slot!.hora}"]`)
+    ).toBeDisabled();
 
     // Irreversible: the backend exposes no cancel/delete, so this booking
     // stays on the shared dev account by design.

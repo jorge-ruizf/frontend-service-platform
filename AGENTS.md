@@ -24,6 +24,13 @@ Consult these guides before working on related tasks:
 
 # Agent Guidelines & Context: Service Platform
 
+> **Read [`steering/`](./steering/README.md) before changing architecture or UI.**
+> - `steering/architecture.md` — layers, API contracts, offline-fallback policy
+> - `steering/liquid-glass-ui.md` — layout/card/modal/select standards
+> - `steering/testing-protocol.md` — build, Playwright, screenshot verification
+>
+> The documents below are the summary; `steering/` is the authoritative detail.
+
 ## 🎨 Frontend Design System & Architecture
 - **Framework:** Astro (SSR + Islands) con Tailwind CSS.
 - **Visual Style:** Glassmorphism UI.
@@ -57,25 +64,50 @@ Consult these guides before working on related tasks:
 - **Encapsulation:** No cross-module repository imports. All cross-domain operations go through dedicated Lookup Facades.
 - **Database:** Neon PostgreSQL. Do NOT modify schema directly unless verified against live information_schema.
 
-## 📡 Known API Limits (document, don't fake — HU-10/12/13/14)
+## 📡 Known API Limits (document, don't fake — HU-06/07/10/12/13/14)
 These are backend gaps the frontend surfaces honestly instead of faking:
 - **`POST /api/schedules/service/{id}` is a FULL REPLACE** (delete + insert) and is scoped
   per *service*, not per provider → HU-12 must model **multiple ranges per weekday**
   (`{ dia, rangos: [{inicio,fin}] }`) plus a service selector. A single window-per-day model
   silently destroys split shifts (service 6: Mon 08:00–12:00 **and** 14:00–18:00).
   `agenda.astro` disables "+ Schedule" until the week GET settles for the same reason.
+- **Availability is live.** `GET /api/availability?serviceId=&fecha=` is authenticated for
+  every role and returns `LIBRE|OCUPADA|BLOQUEADA` slots. The booking panel renders that
+  response; local slot math survives **only** as an offline fallback when
+  `ApiError.status === 0`. Do not reintroduce the old "Indicative only" copy.
+- **Slots are rendered 1:1 from the backend.** The API is the single source of truth for
+  both the range and the state: service 6 (`duracion=300`) returns one `09:00–14:00` slot,
+  and the panel shows exactly one chip labelled `09:00 – 14:00`. Never subdivide, merge or
+  re-time server slots on the client. The only UI-derived state is `PASADO`, applied to a
+  `LIBRE` slot whose start already passed today — its range is unchanged. Clients cannot
+  read the schedule (`GET /api/schedules/service/{id}` → 403) or blocks
+  (`GET /api/blocks/provider` is provider-only), so nothing else can be derived. If a
+  shift is shorter than the service duration, the API returns `slots: []` → show
+  “No bookable times for this service on this date.” Do not invent ranges.
+- **`POST /api/reservations` has no duration field.** `ReservaMapper` stores
+  `duracionAcordada = servicio.getDuracion()`, which matches the range the backend
+  emitted, so the selected chip and the stored reservation agree. No duration warning is
+  rendered; do not reintroduce 30-minute-session copy.
 - **No reservation-status endpoint.** `EstadoReserva` is `ACTIVA|CANCELADA|COMPLETADA`
   (no `CONFIRMADA`) and `ReservaController` only exposes POST + GET `/provider` → status is
   rendered **read-only**; no Confirm/Cancel buttons.
+- **Reservations carry a date.** `POST /api/reservations` requires
+  `{ idServicio, fecha:"YYYY-MM-DD", fechaInicio }`; the provider response returns both
+  `fecha` and `fechaInicio`, so `agenda.astro` shows a real Date column. There is still no
+  cancel/delete, so bookings are permanent.
 - **No service re-activation endpoint.** Only `PATCH /services/{id}/inactivate` exists → the
   toggle is one-way and inactive rows show a disabled "Activate" control.
-- **No client-facing availability endpoint.** `GET /api/schedules/service/{id}` and
-  `/api/blocks/provider` return **403** for `CLIENTE` → the HU-10 slot grid falls back to a
-  default weekday window and is labelled *"Indicative only"* in the UI.
-- **`Reserva.fechaInicio` is a `LocalTime`** — reservations carry **no date**, so booked
-  times cannot be drawn on the calendar grid.
-- **`POST /api/reservations` cannot be undone** (no delete/cancel) → the HU-10 E2E test
-  leaves one permanent row per run.
+- **`PUT /api/services/{id}` is a full replace** requiring
+  `nombre, descripcion, categoria, duracion, precio, idRecursos`. It validates `idRecursos`
+  against the `Recursos` table, which is **empty** in the current Neon DB while every service
+  references resource 1 → all edits currently answer
+  `400 "El recurso seleccionado no existe"`. The UI must show that message, not fake success.
+  Foreign-service writes also answer 400 today (the 403 fix is on an unmerged branch).
+- **HU-06 deactivation is irreversible.** `PATCH /api/users/me/inactivate` has no
+  reactivation and no delete-user endpoint. It returns 400 while the account has active
+  reservations. Tests must use disposable timestamped accounts, never the shared `TEST_*` ones.
+- **HU-07 categories cannot be deleted** and `GET /api/categories` requires auth → the public
+  catalog derives filter options from `GET /api/services`.
 - Frontmatter consts are **not visible** to a client `<script>`; referencing one throws a
   runtime `ReferenceError` while `npm run build` still passes green.
 
@@ -90,10 +122,17 @@ These are backend gaps the frontend surfaces honestly instead of faking:
   sufficient evidence.
 - Run `npm run test:e2e` (specs in `tests/e2e/`, auth fixtures in
   `tests/fixtures/auth.ts` using `TEST_PROVIDER_*` / `TEST_CLIENT_*`).
-- **Recursively inspect the generated screenshots** in `test-results/`
-  (`onboarding-centered.png`, `select-open.png`, `perfil-centered.png`).
-  If alignment is off, widths differ, or options are unreadable → adjust CSS/Tailwind
-  and re-run until the output is flawless.
+- **Recursively inspect every generated screenshot** in `test-results/`
+  (`find test-results -name '*.png' | sort`), not only the new one. If alignment
+  is off, widths differ, a modal is not centered, or options are unreadable →
+  adjust CSS/Tailwind and re-run until the output is flawless.
+- Capture through `tests/fixtures/screenshots.ts` (`shoot` / `shootElement`), which
+  hides `astro-dev-toolbar` and the fixed `nav` (the LiquidGlass backdrop ghosts the
+  navbar into tall cards) and waits for the compositor to settle. Use `shootElement`
+  for tall cards — `fullPage` stitching repeats the fixed Navbar mid-image.
+- **Playwright wipes `test-results/` at the start of every run.** Run the whole suite
+  (or all screenshot-producing specs together) before inspecting, otherwise earlier
+  PNGs are gone.
 - Native dropdown popups cannot be screenshotted in headless Chromium. To verify option
   styling, temporarily set `select.size = 6` to force inline listbox rendering, then
   assert computed colors programmatically (see `tests/e2e/ui-visual.spec.ts`).

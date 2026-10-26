@@ -20,7 +20,7 @@ import {
   isProvider,
   currentToken,
 } from "./storage";
-import { getMe, onboardProvider, updateMe } from "./user";
+import { getMe, inactivateMe, onboardProvider, updateMe } from "./user";
 import type {
   ProfileUpdateRequest,
   ProviderOnboardingRequest,
@@ -287,9 +287,9 @@ export interface PendingReservations {
 }
 
 /**
- * HU-06 guard. Local reservations carry dates (future check); provider
- * reservations from the API only expose a time, so any API reservation still
- * in state ACTIVA is conservatively treated as pending.
+ * HU-06 preflight. The backend is authoritative and re-checks active
+ * reservations inside `PATCH /api/users/me/inactivate`; this cached view only
+ * powers the modal copy (and the offline demo path).
  */
 export async function hasPendingReservations(): Promise<PendingReservations> {
   const user = currentUser();
@@ -307,19 +307,20 @@ export async function hasPendingReservations(): Promise<PendingReservations> {
         const seen = new Set<string>();
         for (const r of remote.content) {
           if (r.estado !== "ACTIVA") continue;
+          if (r.fecha && r.fecha < today) continue;
           const key = `api-${r.id}`;
           if (seen.has(key)) continue;
           seen.add(key);
           items.push({
             // Offsets the local id space so list rendering keys stay unique.
-            id: 1_000_000 + r.id,
+            id: 1_000_000 + (r.id ?? 0),
             idServicio: 0,
             idProveedor: user.id,
-            fecha: today,
+            fecha: r.fecha || today,
             hora: (r.fechaInicio || "").slice(0, 5),
             estado: "ACTIVA",
-            clienteNombre: r.clienteNombre,
-            clienteCorreo: r.clienteCorreo,
+            clienteNombre: r.clienteNombre || "",
+            clienteCorreo: r.clienteCorreo || "",
             servicioNombre: r.servicioNombre,
             origen: "api",
           });
@@ -335,18 +336,22 @@ export async function hasPendingReservations(): Promise<PendingReservations> {
   return { count: items.length, items };
 }
 
-/** HU-06 — throws when pending reservations block the deactivation. */
-export async function deactivateAccount(): Promise<void> {
+/**
+ * HU-06 — persists the deactivation through
+ * `PATCH /api/users/me/inactivate`.
+ *
+ * The backend returns 400 when active reservations exist; that message is
+ * propagated to the modal. On success the JWT becomes unusable, so the caller
+ * must clear the session and redirect.
+ */
+export async function deactivateAccount(): Promise<string> {
   const profile = getProfile();
   if (!profile) throw new Error("No active session");
 
-  const pending = await hasPendingReservations();
-  if (pending.count > 0) {
-    throw new Error(
-      `You have ${pending.count} pending reservation${pending.count === 1 ? "" : "s"}. ` +
-        "Cancel or wait for them to finish before deactivating your account."
-    );
-  }
+  const token = currentToken();
+  if (!token) throw new Error("Missing auth token");
+
+  const response = await inactivateMe(token);
 
   updateProfile({ estadoCuenta: "INACTIVA" });
   writeJSON(STORAGE_KEYS.deactivated, {
@@ -354,10 +359,6 @@ export async function deactivateAccount(): Promise<void> {
     correo: profile.correo,
     fecha: todayISO(),
   });
-}
 
-/** True when this session's account was deactivated in demo mode. */
-export function isDeactivated(userId: number): boolean {
-  const record = readJSON<{ idUsuario?: number } | null>(STORAGE_KEYS.deactivated, null);
-  return record?.idUsuario === userId;
+  return response.message;
 }

@@ -59,7 +59,7 @@ import GlassSelect from "../components/GlassSelect.astro";
     </div>
 
     <!-- Service Cards Grid -->
-    <div id="services-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
+    <div id="services-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch auto-rows-fr">
     </div>
 
     <!-- Pagination -->
@@ -121,14 +121,13 @@ import GlassSelect from "../components/GlassSelect.astro";
 
             <div id="booking-slots-group" class="hidden mb-4">
               <p class="text-sm text-white/50 mb-2">Available times</p>
-              <p class="text-[11px] leading-snug text-amber-200/80 bg-amber-500/10 border border-amber-400/20 rounded-lg px-2 py-1.5 mb-3">
-                Indicative only — a provider's live schedule is not exposed to
-                clients, so the grid falls back to standard weekday hours.
-                The booking you submit below is sent to the backend for real.
-              </p>
+              <p
+                id="booking-slots-note"
+                class="hidden text-[11px] leading-snug text-amber-200/80 bg-amber-500/10 border border-amber-400/20 rounded-lg px-2 py-1.5 mb-3"
+              ></p>
               <div
                 id="booking-slots"
-                class="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-52 overflow-y-auto"
+                class="grid grid-cols-2 gap-2 max-h-52 overflow-y-auto"
               >
               </div>
               <p id="booking-slots-empty" class="hidden text-white/40 text-sm py-2"></p>
@@ -162,6 +161,7 @@ import GlassSelect from "../components/GlassSelect.astro";
     import { createReservation } from "../services/reservations";
     import { getAvailability, slotLabel } from "../services/availability";
     import { currentToken, isClient } from "../services/storage";
+    import { apiErrorMessage } from "../services/api";
     import { todayISO } from "../utils/dates";
     import { showFormError, clearFormError } from "../utils/validation";
 
@@ -191,6 +191,7 @@ import GlassSelect from "../components/GlassSelect.astro";
     const bookingSlotsGroup = document.getElementById("booking-slots-group")!;
     const bookingSlots = document.getElementById("booking-slots")!;
     const bookingSlotsEmpty = document.getElementById("booking-slots-empty")!;
+    const bookingSlotsNote = document.getElementById("booking-slots-note")!;
     const bookingError = document.getElementById("booking-error")!;
     const bookingSuccess = document.getElementById("booking-success")!;
     const bookingSubmit = document.getElementById("booking-submit") as HTMLButtonElement;
@@ -208,6 +209,9 @@ import GlassSelect from "../components/GlassSelect.astro";
       duracion: number;
       nombre: string;
     } | null = null;
+
+    /** Monotonic id used to discard stale availability responses. */
+    let slotRequestId = 0;
 
     function formatPrice(price: number): string {
       return new Intl.NumberFormat("es-CO", {
@@ -254,16 +258,22 @@ import GlassSelect from "../components/GlassSelect.astro";
       ].join(" ");
 
       return `
-        <liquid-glass radius="14" depth="20" blur="4" background-color="rgba(255,255,255,0.05)">
-          <div ${attrs} class="detail-target w-full min-h-[210px] p-5 flex flex-col justify-between text-left cursor-pointer transition-transform hover:scale-[1.01] focus:outline-none focus:ring-1 focus:ring-white/40 rounded-2xl" role="button" tabindex="0">
-            <div class="flex flex-col flex-1 mb-3">
+        <liquid-glass
+          radius="14"
+          depth="20"
+          blur="4"
+          background-color="rgba(255,255,255,0.05)"
+          style="height:100%;display:flex"
+        >
+          <div ${attrs} class="detail-target w-full h-full min-h-[210px] p-5 flex flex-col justify-between text-left cursor-pointer transition-transform hover:scale-[1.01] focus:outline-none focus:ring-1 focus:ring-white/40 rounded-2xl" role="button" tabindex="0">
+            <div class="flex flex-col flex-1 min-w-0 mb-3">
               <div class="flex items-start justify-between mb-2">
                 <span class="cat-badge text-xs font-medium px-3 py-1 rounded-full bg-white/10 text-white/70">
                   ${service.categoria}
                 </span>
               </div>
               <h3 class="text-lg font-semibold text-white mb-1">${service.nombre}</h3>
-              <p class="text-sm text-white/50 line-clamp-2 flex-1">${service.descripcion}</p>
+              <p class="text-sm text-white/50 line-clamp-2">${service.descripcion}</p>
             </div>
             <div class="pt-3 border-t border-white/10 mt-auto">
               <div class="flex items-center justify-between">
@@ -279,51 +289,90 @@ import GlassSelect from "../components/GlassSelect.astro";
 
     function slotChipClass(estado: string): string {
       if (estado === "DISPONIBLE") {
-        return "slot-btn px-2 py-1.5 rounded-lg bg-white/10 text-white/85 hover:bg-white/20 text-sm transition-all";
+        return "slot-btn px-2 py-1.5 rounded-lg bg-white/10 text-white/85 hover:bg-white/20 text-sm whitespace-nowrap transition-all";
       }
-      return "px-2 py-1.5 rounded-lg bg-white/5 text-white/25 text-sm cursor-not-allowed line-through";
+      return "px-2 py-1.5 rounded-lg bg-white/5 text-white/25 text-sm whitespace-nowrap cursor-not-allowed line-through";
     }
 
     /** HU-14 — renders the slot grid, disabling booked/blocked/past slots. */
-    function renderSlots() {
+    async function renderSlots() {
       bookingSlot.value = "";
+      // Discards responses that arrive after the user picked another date or
+      // service (the request sequence guard).
+      const requestId = ++slotRequestId;
 
       if (!currentService || !bookingDate.value) {
         bookingSlotsGroup.classList.add("hidden");
         return;
       }
 
-      const slots = getAvailability(currentService, bookingDate.value);
+      const service = currentService;
+      const fecha = bookingDate.value;
+
       bookingSlotsGroup.classList.remove("hidden");
       bookingSlots.innerHTML = "";
+      bookingSlotsNote.classList.add("hidden");
 
-      if (slots.length === 0) {
+      if (!token) {
         bookingSlotsEmpty.textContent =
-          "This provider does not offer services on this date.";
+          "Sign in as a client to see live availability.";
         bookingSlotsEmpty.classList.remove("hidden");
         return;
       }
 
-      const openCount = slots.filter((s) => s.estado === "DISPONIBLE").length;
-      if (openCount === 0) {
-        bookingSlotsEmpty.textContent = "No open slots left on this date.";
-        bookingSlotsEmpty.classList.remove("hidden");
-      } else {
-        bookingSlotsEmpty.classList.add("hidden");
-      }
+      bookingSlotsEmpty.textContent = "Loading availability...";
+      bookingSlotsEmpty.classList.remove("hidden");
 
-      bookingSlots.innerHTML = slots
-        .map((s) => {
-          const selectable = s.estado === "DISPONIBLE";
-          return `<button
-            type="button"
-            class="${slotChipClass(s.estado)}"
-            data-hora="${s.hora}"
-            ${selectable ? "" : "disabled"}
-            title="${slotLabel(s.estado)}"
-          >${s.hora}</button>`;
-        })
-        .join("");
+      try {
+        const { slots, source } = await getAvailability(service, fecha, token);
+        if (requestId !== slotRequestId) return;
+
+        if (source === "local") {
+          bookingSlotsNote.textContent =
+            "Offline mode — availability is estimated from cached data. The booking itself is still sent to the backend.";
+          bookingSlotsNote.classList.remove("hidden");
+        }
+
+        if (slots.length === 0) {
+          // Also covers days where the backend cannot fit the service's listed
+          // duration into any working range (e.g. a 300-minute service on a
+          // 4-hour shift). Do not claim the provider is closed.
+          bookingSlotsEmpty.textContent =
+            "No bookable times for this service on this date.";
+          bookingSlotsEmpty.classList.remove("hidden");
+          return;
+        }
+
+        bookingSlotsEmpty.classList.add("hidden");
+
+        const openCount = slots.filter((s) => s.estado === "DISPONIBLE").length;
+        if (openCount === 0) {
+          bookingSlotsEmpty.textContent = "No open slots left on this date.";
+          bookingSlotsEmpty.classList.remove("hidden");
+        }
+
+        bookingSlots.innerHTML = slots
+          .map((s) => {
+            const selectable = s.estado === "DISPONIBLE";
+            return `<button
+              type="button"
+              class="${slotChipClass(s.estado)}"
+              data-hora="${s.hora}"
+              data-fin="${s.fin}"
+              ${selectable ? "" : "disabled"}
+              title="${slotLabel(s.estado)}"
+              aria-label="${s.hora} – ${s.fin} — ${slotLabel(s.estado)}"
+            >${s.hora} – ${s.fin}</button>`;
+          })
+          .join("");
+      } catch (err) {
+        if (requestId !== slotRequestId) return;
+        bookingSlotsEmpty.classList.add("hidden");
+        showFormError(
+          bookingError,
+          apiErrorMessage(err, "Could not load availability")
+        );
+      }
     }
 
     bookingSlots.addEventListener("click", (e) => {
@@ -338,7 +387,7 @@ import GlassSelect from "../components/GlassSelect.astro";
       clearFormError(bookingError);
     });
 
-    bookingDate.addEventListener("change", renderSlots);
+    bookingDate.addEventListener("change", () => void renderSlots());
 
     /** HU-06/HU-12 — opens the detail panel with the service + schedule. */
     function openDetail(service: {
@@ -368,10 +417,11 @@ import GlassSelect from "../components/GlassSelect.astro";
         .filter(Boolean)
         .join(" · ");
       detailDescription.textContent = service.descripcion || "";
+
       if (!bookingDate.value) bookingDate.value = todayISO();
       clearFormError(bookingError);
       bookingSuccess.classList.add("hidden");
-      renderSlots();
+      void renderSlots();
       panel.classList.remove("hidden");
       panel.scrollIntoView({ behavior: "smooth", block: "center" });
     }
@@ -579,6 +629,7 @@ import GlassSelect from "../components/GlassSelect.astro";
         const result = await createReservation(
           {
             idServicio: Number(bookingServiceId.value),
+            fecha,
             fechaInicio: hora,
           },
           token!,
@@ -594,12 +645,12 @@ import GlassSelect from "../components/GlassSelect.astro";
           ? "Booking confirmed (demo — saved locally, API offline)!"
           : "Booking confirmed!";
         bookingSuccess.classList.remove("hidden");
-        renderSlots();
+        await renderSlots();
         setTimeout(closeBooking, 1800);
       } catch (err) {
         showFormError(
           bookingError,
-          err instanceof Error ? err.message : "Booking failed"
+          apiErrorMessage(err, "Booking failed")
         );
       } finally {
         bookingSubmit.disabled = false;
