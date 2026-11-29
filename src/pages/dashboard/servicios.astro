@@ -70,6 +70,7 @@ const ghostBtn =
               <th class="py-3 px-4 text-sm font-medium text-white/50">Service</th>
               <th class="py-3 px-4 text-sm font-medium text-white/50">Duration</th>
               <th class="py-3 px-4 text-sm font-medium text-white/50">Price</th>
+              <th class="py-3 px-4 text-sm font-medium text-white/50">Capacity</th>
               <th class="py-3 px-4 text-sm font-medium text-white/50">Status</th>
               <th class="py-3 px-4 text-sm font-medium text-white/50 text-right">Actions</th>
             </tr>
@@ -136,6 +137,7 @@ const ghostBtn =
       updateMyService,
       inactivateService,
       toggleServiceActive,
+      updateServiceAforo,
       type Service,
     } from "../../services/services";
     import { createCategory, listCategories } from "../../services/categories";
@@ -238,6 +240,17 @@ const ghostBtn =
               </td>
               <td class="py-3 px-4 text-white/60">${s.duracion} min</td>
               <td class="py-3 px-4 text-white/80">${formatPrice(s.precio)}</td>
+              <td class="py-3 px-4">
+                ${
+                  s.activo && s.id > 0
+                    ? `<div class="flex items-center gap-2">
+                        <input type="number" min="1" value="${s.aforo ?? 1}" data-id="${s.id}" aria-label="Capacity per time slot"
+                          class="aforo-input w-16 px-2 py-1 rounded-lg bg-white/5 border border-white/10 text-white text-sm focus:outline-none focus:border-white/30" />
+                        <button class="aforo-save text-xs px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 text-white/80 disabled:opacity-40" data-id="${s.id}">Save</button>
+                      </div>`
+                    : `<span class="text-white/40 text-sm">${s.aforo ?? 1}</span>`
+                }
+              </td>
               <td class="py-3 px-4">${badge}</td>
               <td class="py-3 px-4 text-right whitespace-nowrap">
                 <button class="edit-btn text-sm text-white/60 hover:text-white px-3 py-1 rounded-full border border-white/10 hover:bg-white/10 transition-all" data-id="${s.id}">Edit</button>
@@ -396,6 +409,31 @@ const ghostBtn =
       if (editBtn) {
         const id = Number(editBtn.getAttribute("data-id"));
         openEditModal(id);
+        return;
+      }
+
+      // HU-21 — capacity per time slot.
+      const aforoBtn = target.closest(".aforo-save") as HTMLButtonElement | null;
+      if (aforoBtn) {
+        const id = Number(aforoBtn.getAttribute("data-id"));
+        const input = aforoBtn.closest("tr")?.querySelector(".aforo-input") as HTMLInputElement | null;
+        const aforo = Number(input?.value);
+        if (!Number.isInteger(aforo) || aforo < 1) {
+          showMessage("error", "Capacity must be a whole number of at least 1.");
+          return;
+        }
+        aforoBtn.disabled = true;
+        try {
+          await updateServiceAforo(id, aforo, token!);
+          await syncMyServices(user!.id, token!);
+          showMessage("success", `Capacity updated to ${aforo} per time slot.`);
+        } catch (err) {
+          // 409: lower than the bookings already accepted; 403: not your service.
+          showMessage("error", apiErrorMessage(err, "Could not update the capacity"));
+        } finally {
+          aforoBtn.disabled = false;
+          renderServices();
+        }
         return;
       }
 

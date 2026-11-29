@@ -1,5 +1,12 @@
 import { apiFetch, ApiError } from "./api";
-import type { ReservaRequest, ReservaResponse } from "./types/api";
+import type {
+  EstadoDestino,
+  MisReservasResponse,
+  ReservaRequest,
+  ReservaRescheduleRequest,
+  ReservaResponse,
+  EstadoReserva,
+} from "./types/api";
 import { STORAGE_KEYS, readJSON, writeJSON, currentUser } from "./storage";
 import { todayISO } from "../utils/dates";
 
@@ -81,6 +88,54 @@ export function getProviderReservations(page = 0, size = 10, token: string) {
 }
 
 /* -------------------------------------------------------------------------
+ * Sprint 3 — reservation lifecycle (HU-16, HU-17, HU-18, HU-19).
+ * These calls never fall back to the local mirror: a real 4xx/5xx must
+ * reach the user so they know the reservation did NOT change.
+ * ---------------------------------------------------------------------- */
+
+/** HU-16 — `GET /api/reservations/mine` (CLIENTE: own bookings; PROVEEDOR: bookings of own services). */
+export function getMyReservations(page = 0, size = 10, token: string) {
+  return apiFetch<MisReservasResponse>(
+    `/api/reservations/mine?page=${page}&size=${size}`,
+    { token }
+  );
+}
+
+/** HU-19 — `PATCH /api/reservations/{id}/cancel` (client within the window, provider before it starts). */
+export function cancelReservation(id: number, token: string) {
+  return apiFetch<ReservaResponse>(`/api/reservations/${id}/cancel`, {
+    method: "PATCH",
+    token,
+  });
+}
+
+/** HU-17 — `PATCH /api/reservations/{id}/reschedule` (ACTIVA or CONFIRMADA only). */
+export function rescheduleReservation(
+  id: number,
+  data: ReservaRescheduleRequest,
+  token: string
+) {
+  return apiFetch<ReservaResponse>(`/api/reservations/${id}/reschedule`, {
+    method: "PATCH",
+    body: data,
+    token,
+  });
+}
+
+/** HU-18 — `PATCH /api/reservations/{id}/status` (provider owner only). */
+export function updateReservationStatus(
+  id: number,
+  estado: EstadoDestino,
+  token: string
+) {
+  return apiFetch<ReservaResponse>(`/api/reservations/${id}/status`, {
+    method: "PATCH",
+    body: { estado },
+    token,
+  });
+}
+
+/* -------------------------------------------------------------------------
  * Local reservation mirror (offline demo only).
  * The API is the source of truth; this mirror keeps the booking panel and
  * deactivation preflight usable when the backend cannot be reached.
@@ -94,7 +149,7 @@ export interface LocalReserva {
   fecha: string;
   /** HH:mm */
   hora: string;
-  estado: "ACTIVA" | "CANCELADA" | "COMPLETADA";
+  estado: EstadoReserva;
   clienteNombre: string;
   clienteCorreo: string;
   servicioNombre?: string;

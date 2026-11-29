@@ -60,7 +60,7 @@ Consult these guides before working on related tasks:
   If you add a new `<select>`, verify its options visually before finishing.
 
 ## ⚙️ Backend Principles
-- **Architecture:** Modular Monolith (Spring Boot 3 / Package-by-feature under `modules/`).
+- **Architecture:** Modular Monolith (Spring Boot 4 / Package-by-feature under `modules/`).
 - **Encapsulation:** No cross-module repository imports. All cross-domain operations go through dedicated Lookup Facades.
 - **Database:** Neon PostgreSQL. Do NOT modify schema directly unless verified against live information_schema.
 
@@ -88,21 +88,34 @@ These are backend gaps the frontend surfaces honestly instead of faking:
   `duracionAcordada = servicio.getDuracion()`, which matches the range the backend
   emitted, so the selected chip and the stored reservation agree. No duration warning is
   rendered; do not reintroduce 30-minute-session copy.
-- **No reservation-status endpoint.** `EstadoReserva` is `ACTIVA|CANCELADA|COMPLETADA`
-  (no `CONFIRMADA`) and `ReservaController` only exposes POST + GET `/provider` → status is
-  rendered **read-only**; no Confirm/Cancel buttons.
+- **Reservation lifecycle exists (Sprint 3).** `EstadoReserva` is
+  `ACTIVA|CONFIRMADA|EN_PROCESO|COMPLETADA|CANCELADA|NO_ASISTIO`. New bookings are created
+  `ACTIVA`. The UI calls `PATCH /api/reservations/{id}/status` (provider, HU-18),
+  `/cancel` (client within 24 h / provider before start, HU-19) and `/reschedule`
+  (client or provider, only ACTIVA/CONFIRMADA, HU-17). Buttons are only *offered* from
+  `utils/reservationStates.ts`; the backend stays the authority and its 4xx message
+  (`error`) is shown as-is.
 - **Reservations carry a date.** `POST /api/reservations` requires
-  `{ idServicio, fecha:"YYYY-MM-DD", fechaInicio }`; the provider response returns both
-  `fecha` and `fechaInicio`, so `agenda.astro` shows a real Date column. There is still no
-  cancel/delete, so bookings are permanent.
+  `{ idServicio, fecha:"YYYY-MM-DD", fechaInicio }`. `GET /api/reservations/mine` (HU-16)
+  serves both roles and returns `{ mensaje, content[], number, size, totalElements,
+  totalPages }` with `pendiente` and `contacto` per row. It does NOT return `idServicio`,
+  so the reschedule modal uses plain date/time inputs instead of the slot picker.
+- **Notifications are read-only.** `GET /api/notifications` (HU-15/HU-17) lists
+  `NUEVA_RESERVA`, `RESERVA_CONFIRMADA`, `RESERVA_REPROGRAMADA`. There is no "mark as read"
+  endpoint, so `leida` is always `false` and no unread badge is rendered.
+- **Error contract is additive (Sprint 3).** Besides `error`/`fields`/`message`, errors carry
+  `errorCode` and `traceId`. `ApiError` keeps them; 5xx messages append `(ref: <traceId>)`.
+  Never send custom request headers (CORS only allows `Authorization`, `Content-Type`,
+  `Accept`) and do not read `X-Trace-Id` (it is not exposed to browsers).
 - **No service re-activation endpoint.** Only `PATCH /services/{id}/inactivate` exists → the
   toggle is one-way and inactive rows show a disabled "Activate" control.
 - **`PUT /api/services/{id}` is a full replace** requiring
-  `nombre, descripcion, categoria, duracion, precio, idRecursos`. It validates `idRecursos`
-  against the `Recursos` table, which is **empty** in the current Neon DB while every service
-  references resource 1 → all edits currently answer
-  `400 "El recurso seleccionado no existe"`. The UI must show that message, not fake success.
-  Foreign-service writes also answer 400 today (the 403 fix is on an unmerged branch).
+  `nombre, descripcion, categoria, duracion, precio, idRecursos`. Since HU-20 `idRecursos`
+  must be an active resource of the provider: the create form lists `GET /api/resources/mine`
+  and can create one with `POST /api/resources` (duplicate name → 409). Writing a service
+  that is not yours answers **403**. Capacity per time slot (`aforo`, HU-21, default 1) is
+  changed with `PATCH /api/services/{id}/aforo` (400 if < 1, 409 if lower than the bookings
+  already accepted).
 - **HU-06 deactivation is irreversible.** `PATCH /api/users/me/inactivate` has no
   reactivation and no delete-user endpoint. It returns 400 while the account has active
   reservations. Tests must use disposable timestamped accounts, never the shared `TEST_*` ones.

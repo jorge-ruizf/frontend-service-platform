@@ -161,7 +161,8 @@ import GlassSelect from "../components/GlassSelect.astro";
     import { createReservation } from "../services/reservations";
     import { getAvailability, slotLabel } from "../services/availability";
     import { currentToken, isClient } from "../services/storage";
-    import { apiErrorMessage } from "../services/api";
+    import { apiErrorMessage, apiErrorMessageWithTrace } from "../services/api";
+    import { escapeHtml } from "../utils/reservationStates";
     import { todayISO } from "../utils/dates";
     import { showFormError, clearFormError } from "../utils/validation";
 
@@ -471,6 +472,8 @@ import GlassSelect from "../components/GlassSelect.astro";
     async function loadServices(page = 0) {
       loading.classList.remove("hidden");
       emptyState.classList.add("hidden");
+      emptyState.innerHTML =
+        '<p class="text-white/40 text-lg">No services found matching your criteria.</p>';
       filterSummary.classList.add("hidden");
       grid.innerHTML = "";
       pagination.classList.add("hidden");
@@ -545,7 +548,7 @@ import GlassSelect from "../components/GlassSelect.astro";
           prevBtn.disabled = currentPage === 0;
           nextBtn.disabled = currentPage >= totalPages - 1;
         }
-      } catch {
+      } catch (loadError) {
         loading.classList.add("hidden");
 
         // API offline → render locally created services (demo mode).
@@ -560,9 +563,13 @@ import GlassSelect from "../components/GlassSelect.astro";
 
         emptyState.innerHTML = `
           <p class="text-red-400 text-lg mb-2">Failed to load services</p>
-          <p class="text-white/40 text-sm">Make sure the backend is running at ${import.meta.env.PUBLIC_API_URL}</p>
+          <p class="text-white/40 text-sm mb-4">${escapeHtml(
+            apiErrorMessageWithTrace(loadError, "The server did not answer.")
+          )}</p>
+          <button id="retry-load" class="px-5 py-2 rounded-full bg-white text-black font-medium hover:bg-white/90">Try again</button>
         `;
         emptyState.classList.remove("hidden");
+        document.getElementById("retry-load")?.addEventListener("click", () => loadServices(0));
       }
     }
 
@@ -641,9 +648,11 @@ import GlassSelect from "../components/GlassSelect.astro";
           }
         );
 
+        // Sprint 3 (HU-15): a new booking starts as ACTIVE; the provider
+        // confirms it later (HU-18) and both parties get a notification.
         bookingSuccess.textContent = result.demo
-          ? "Booking confirmed (demo — saved locally, API offline)!"
-          : "Booking confirmed!";
+          ? "Booking saved (demo — saved locally, API offline)."
+          : "Booking created (status: Active). The provider was notified.";
         bookingSuccess.classList.remove("hidden");
         await renderSlots();
         setTimeout(closeBooking, 1800);

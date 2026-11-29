@@ -113,16 +113,37 @@ import LiquidGlass from "../../../components/LiquidGlass.astro";
                 />
               </div>
               <div>
-                <label for="svc-resources" class="block text-sm text-white/60 mb-1">Resource ID</label>
-                <input
-                  type="number"
+                <label for="svc-resources" class="block text-sm text-white/60 mb-1">Resource</label>
+                <select
                   id="svc-resources"
                   required
-                  min="1"
-                  placeholder="1"
-                  class="w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:border-white/30"
-                />
+                  class="w-full px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white focus:outline-none focus:border-white/30"
+                >
+                  <option value="">Loading resources...</option>
+                </select>
               </div>
+            </div>
+
+            <!-- HU-20: a service needs a physical resource owned by the provider -->
+            <div class="mb-6 p-4 rounded-lg bg-white/5 border border-white/10">
+              <p class="text-sm text-white/60 mb-2">Need a new resource? (room, chair, equipment...)</p>
+              <div class="flex gap-2">
+                <input
+                  type="text"
+                  id="new-resource-name"
+                  maxlength="100"
+                  placeholder="e.g. Consulting room 1"
+                  class="flex-1 px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:border-white/30"
+                />
+                <button
+                  type="button"
+                  id="add-resource"
+                  class="px-4 py-2 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all disabled:opacity-50"
+                >
+                  Add
+                </button>
+              </div>
+              <p id="resource-msg" class="hidden mt-2 text-xs"></p>
             </div>
 
             <div id="form-error" class="hidden mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm"></div>
@@ -148,6 +169,8 @@ import LiquidGlass from "../../../components/LiquidGlass.astro";
     import { createMyService } from "../../../services/services";
     import { categoryNames } from "../../../services/categories";
     import { currentToken, isProvider } from "../../../services/storage";
+    import { getMyResources, createResource } from "../../../services/resources";
+    import { apiErrorMessageWithTrace } from "../../../services/api";
     import { getOnboardingStatus, hydrateProviderProfile } from "../../../services/profile";
 
     const authGuard = document.getElementById("auth-guard")!;
@@ -179,6 +202,61 @@ import LiquidGlass from "../../../components/LiquidGlass.astro";
         }
 
         formContent.classList.remove("hidden");
+
+        // HU-20: resources of the provider (only active ones can be used).
+        const resourceSelect = document.getElementById("svc-resources") as HTMLSelectElement;
+        const resourceMsg = document.getElementById("resource-msg")!;
+        const newResourceName = document.getElementById("new-resource-name") as HTMLInputElement;
+        const addResourceBtn = document.getElementById("add-resource") as HTMLButtonElement;
+
+        function resourceNote(text: string, ok: boolean) {
+          resourceMsg.textContent = text;
+          resourceMsg.className = `mt-2 text-xs ${ok ? "text-emerald-300" : "text-red-400"}`;
+        }
+
+        function addResourceOption(id: number, nombre: string, select = false) {
+          const opt = document.createElement("option");
+          opt.value = String(id);
+          opt.textContent = nombre;
+          resourceSelect.appendChild(opt);
+          if (select) resourceSelect.value = String(id);
+        }
+
+        async function loadResources() {
+          try {
+            const list = (await getMyResources(token!)).filter((r) => r.activo !== false);
+            resourceSelect.innerHTML = '<option value="">Select a resource</option>';
+            list.forEach((r) => addResourceOption(r.id!, r.nombre ?? `Resource #${r.id}`));
+            if (list.length === 0) {
+              resourceNote("You have no resources yet. Add one below to create your first service.", false);
+            }
+          } catch (err) {
+            resourceSelect.innerHTML = '<option value="">Could not load resources</option>';
+            resourceNote(apiErrorMessageWithTrace(err, "Could not load your resources."), false);
+          }
+        }
+
+        addResourceBtn.addEventListener("click", async () => {
+          const nombre = newResourceName.value.trim();
+          if (!nombre) {
+            resourceNote("Type a name for the resource.", false);
+            return;
+          }
+          addResourceBtn.disabled = true;
+          try {
+            const created = await createResource({ nombre }, token!);
+            addResourceOption(created.id!, created.nombre ?? nombre, true);
+            newResourceName.value = "";
+            resourceNote(`Resource "${created.nombre ?? nombre}" created and selected.`, true);
+          } catch (err) {
+            // 409 = you already have a resource with that name.
+            resourceNote(apiErrorMessageWithTrace(err, "Could not create the resource."), false);
+          } finally {
+            addResourceBtn.disabled = false;
+          }
+        });
+
+        void loadResources();
 
         // HU-07: category suggestions come from the managed category list.
         const datalist = document.getElementById("category-list");
@@ -221,7 +299,7 @@ import LiquidGlass from "../../../components/LiquidGlass.astro";
               window.location.href = "/dashboard/servicios";
             }, 1500);
           } catch (err) {
-            errorDiv.textContent = err instanceof Error ? err.message : "Failed to create service";
+            errorDiv.textContent = apiErrorMessageWithTrace(err, "Failed to create service");
             errorDiv.classList.remove("hidden");
           } finally {
             submitBtn.disabled = false;
