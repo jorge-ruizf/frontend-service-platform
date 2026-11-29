@@ -10,6 +10,8 @@ export interface Service {
   precio: number;
   idProveedor: number;
   idRecursos: number;
+  /** HU-21 — simultaneous bookings allowed per time slot (default 1). */
+  aforo?: number;
   activo: boolean;
 }
 
@@ -89,6 +91,19 @@ export function updateService(
   return apiFetch<Service>(`/api/services/${id}`, {
     method: "PUT",
     body: data,
+    token,
+  });
+}
+
+/**
+ * HU-21 — `PATCH /api/services/{id}/aforo` `{ aforo }` (provider owner only).
+ * 400 when aforo < 1; 409 when the new capacity is lower than the bookings
+ * already accepted at the busiest time slot.
+ */
+export function updateServiceAforo(id: number, aforo: number, token: string) {
+  return apiFetch<Service>(`/api/services/${id}/aforo`, {
+    method: "PATCH",
+    body: { aforo },
     token,
   });
 }

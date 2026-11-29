@@ -1,0 +1,299 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import Navbar from "../../components/Navbar.astro";
+import GlassModal from "../../components/GlassModal.astro";
+import GlassInput from "../../components/GlassInput.astro";
+---
+
+<Layout title="My Reservations">
+  <Navbar />
+  <main class="pt-28 px-6 pb-16 max-w-5xl mx-auto">
+
+    <div id="auth-guard" class="hidden text-center py-20">
+      <p class="text-white/50 text-lg mb-4">You must be signed in to see your reservations.</p>
+      <a href="/login" class="px-6 py-2 bg-white text-black font-medium rounded-full transition-all hover:bg-white/90">Sign In</a>
+    </div>
+
+    <div id="page-content" class="hidden">
+      <div class="mb-8">
+        <h1 class="text-3xl font-bold mb-2">My Reservations</h1>
+        <p id="page-subtitle" class="text-white/50">Your bookings, newest first.</p>
+      </div>
+
+      <div id="flash-ok" class="hidden mb-4 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-sm"></div>
+      <div id="flash-error" class="hidden mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm"></div>
+
+      <div id="loading" class="text-center py-20 text-white/50">Loading reservations...</div>
+
+      <div id="empty-state" class="hidden text-center py-20">
+        <p id="empty-message" class="text-white/40 text-lg">You have no reservations yet.</p>
+        <a href="/" class="inline-block mt-4 px-6 py-2 bg-white text-black font-medium rounded-full hover:bg-white/90 transition-all">Browse the catalog</a>
+      </div>
+
+      <div id="table-wrapper" class="hidden overflow-x-auto">
+        <table class="w-full text-left">
+          <thead>
+            <tr class="border-b border-white/10">
+              <th class="py-3 px-4 text-sm font-medium text-white/50">Service</th>
+              <th class="py-3 px-4 text-sm font-medium text-white/50">Date</th>
+              <th class="py-3 px-4 text-sm font-medium text-white/50">Time</th>
+              <th class="py-3 px-4 text-sm font-medium text-white/50">Price</th>
+              <th class="py-3 px-4 text-sm font-medium text-white/50" id="contact-header">Contact</th>
+              <th class="py-3 px-4 text-sm font-medium text-white/50">Status</th>
+              <th class="py-3 px-4 text-sm font-medium text-white/50">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="reservations-body"></tbody>
+        </table>
+      </div>
+
+      <div id="pagination" class="hidden flex justify-center items-center gap-4 mt-8">
+        <button id="prev-page" class="px-4 py-2 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all disabled:opacity-30 disabled:cursor-not-allowed">Previous</button>
+        <span id="page-info" class="text-white/50 text-sm"></span>
+        <button id="next-page" class="px-4 py-2 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all disabled:opacity-30 disabled:cursor-not-allowed">Next</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- HU-17 reschedule -->
+  <GlassModal id="reschedule-modal" title="Reschedule reservation" size="sm">
+    <p id="reschedule-summary" class="text-white/60 text-sm mb-4"></p>
+    <form id="reschedule-form" novalidate>
+      <div class="mb-4">
+        <GlassInput id="reschedule-date" type="date" label="New date" required />
+      </div>
+      <div class="mb-4">
+        <GlassInput id="reschedule-time" type="time" label="New start time" required step={60} />
+      </div>
+      <div id="reschedule-error" class="hidden mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm"></div>
+      <div class="flex gap-3">
+        <button type="submit" id="reschedule-submit" class="flex-1 px-4 py-2 bg-white text-black font-medium rounded-full hover:bg-white/90 transition-all disabled:opacity-50">Confirm change</button>
+        <button type="button" data-modal-close class="px-4 py-2 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all">Keep as is</button>
+      </div>
+    </form>
+  </GlassModal>
+
+  <!-- HU-19 cancel -->
+  <GlassModal id="cancel-modal" title="Cancel reservation" size="sm">
+    <p id="cancel-summary" class="text-white/70 text-sm mb-2"></p>
+    <p class="text-white/40 text-xs mb-4">
+      Clients can cancel up to 24 hours before the start time. Providers can cancel any time before it starts.
+    </p>
+    <div id="cancel-error" class="hidden mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm"></div>
+    <div class="flex gap-3">
+      <button id="cancel-confirm" class="flex-1 px-4 py-2 bg-red-500/80 text-white font-medium rounded-full hover:bg-red-500 transition-all disabled:opacity-50">Yes, cancel it</button>
+      <button type="button" data-modal-close class="px-4 py-2 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all">Back</button>
+    </div>
+  </GlassModal>
+
+  <script>
+    import {
+      getMyReservations,
+      cancelReservation,
+      rescheduleReservation,
+    } from "../../services/reservations";
+    import { currentToken, isLoggedIn, isProvider } from "../../services/storage";
+    import { apiErrorMessageWithTrace, ApiError } from "../../services/api";
+    import { toHHMM, todayISO } from "../../utils/dates";
+    import {
+      canCancel,
+      canReschedule,
+      escapeHtml,
+      estadoColor,
+      estadoLabel,
+    } from "../../utils/reservationStates";
+    import type { MiReservaResponse } from "../../services/types/api";
+
+    const authGuard = document.getElementById("auth-guard")!;
+    const pageContent = document.getElementById("page-content")!;
+    const loading = document.getElementById("loading")!;
+    const emptyState = document.getElementById("empty-state")!;
+    const emptyMessage = document.getElementById("empty-message")!;
+    const tableWrapper = document.getElementById("table-wrapper")!;
+    const tbody = document.getElementById("reservations-body")!;
+    const pagination = document.getElementById("pagination")!;
+    const prevBtn = document.getElementById("prev-page") as HTMLButtonElement;
+    const nextBtn = document.getElementById("next-page") as HTMLButtonElement;
+    const pageInfo = document.getElementById("page-info")!;
+    const flashOk = document.getElementById("flash-ok")!;
+    const flashError = document.getElementById("flash-error")!;
+
+    const token = currentToken();
+    const provider = isProvider();
+    let currentPage = 0;
+    let totalPages = 0;
+    let rows: MiReservaResponse[] = [];
+    let selected: MiReservaResponse | null = null;
+
+    function show(el: HTMLElement, msg: string) {
+      el.textContent = msg;
+      el.classList.remove("hidden");
+    }
+    function hide(el: HTMLElement) {
+      el.textContent = "";
+      el.classList.add("hidden");
+    }
+    function openModal(id: string) {
+      document.getElementById(id)!.classList.remove("hidden");
+    }
+    function closeModal(id: string) {
+      document.getElementById(id)!.classList.add("hidden");
+    }
+
+    function money(value?: number): string {
+      return typeof value === "number"
+        ? value.toLocaleString("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 })
+        : "—";
+    }
+
+    function renderRow(r: MiReservaResponse, index: number): string {
+      const contact = r.contacto
+        ? `${escapeHtml(r.contacto.nombre)}<br><span class="text-white/40 text-xs">${escapeHtml(r.contacto.correo)} ${escapeHtml(r.contacto.telefono || "")}</span>`
+        : "—";
+      const pending = r.pendiente
+        ? '<span class="ml-2 text-[10px] px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-300 border border-violet-500/30">Upcoming</span>'
+        : "";
+      const actions: string[] = [];
+      if (canReschedule(r.estado)) {
+        actions.push(`<button data-action="reschedule" data-index="${index}" class="text-xs px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 text-white/80">Reschedule</button>`);
+      }
+      if (canCancel(r.estado)) {
+        actions.push(`<button data-action="cancel" data-index="${index}" class="text-xs px-3 py-1 rounded-full bg-red-500/20 hover:bg-red-500/30 text-red-300">Cancel</button>`);
+      }
+      return `
+        <tr class="border-b border-white/5 hover:bg-white/5 transition-colors" data-reserva-id="${r.id}">
+          <td class="py-3 px-4 text-white font-medium">${escapeHtml(r.servicioNombre)}</td>
+          <td class="py-3 px-4 text-white/70 whitespace-nowrap">${escapeHtml(r.fecha || "—")}</td>
+          <td class="py-3 px-4 text-white/60">${escapeHtml(toHHMM(r.fechaInicio))}</td>
+          <td class="py-3 px-4 text-white/60 whitespace-nowrap">${money(r.valorAcordado)}</td>
+          <td class="py-3 px-4 text-white/70 text-sm">${contact}</td>
+          <td class="py-3 px-4 whitespace-nowrap">
+            <span class="${estadoColor(r.estado)} text-sm font-medium" data-estado="${escapeHtml(r.estado)}">${escapeHtml(estadoLabel(r.estado))}</span>${pending}
+          </td>
+          <td class="py-3 px-4"><div class="flex flex-wrap gap-2">${actions.join("") || '<span class="text-white/30 text-xs">—</span>'}</div></td>
+        </tr>`;
+    }
+
+    async function load(page = 0) {
+      hide(flashError);
+      loading.classList.remove("hidden");
+      emptyState.classList.add("hidden");
+      tableWrapper.classList.add("hidden");
+      pagination.classList.add("hidden");
+      try {
+        const data = await getMyReservations(page, 10, token!);
+        loading.classList.add("hidden");
+        rows = data.content;
+        if (rows.length === 0) {
+          // The backend sends "Todavía no tienes reservas" when there are none.
+          emptyMessage.textContent = data.mensaje || "You have no reservations yet.";
+          emptyState.classList.remove("hidden");
+          return;
+        }
+        tbody.innerHTML = rows.map(renderRow).join("");
+        tableWrapper.classList.remove("hidden");
+        currentPage = data.number;
+        totalPages = data.totalPages;
+        if (totalPages > 1) {
+          pagination.classList.remove("hidden");
+          pageInfo.textContent = `Page ${currentPage + 1} of ${totalPages}`;
+          prevBtn.disabled = currentPage === 0;
+          nextBtn.disabled = currentPage >= totalPages - 1;
+        }
+      } catch (err) {
+        loading.classList.add("hidden");
+        if (err instanceof ApiError && err.status === 401) {
+          // Expired or invalid token: ask the user to sign in again.
+          authGuard.classList.remove("hidden");
+          pageContent.classList.add("hidden");
+          return;
+        }
+        show(flashError, apiErrorMessageWithTrace(err, "Could not load your reservations."));
+      }
+    }
+
+    tbody.addEventListener("click", (e) => {
+      const btn = (e.target as HTMLElement).closest("button[data-action]") as HTMLButtonElement | null;
+      if (!btn) return;
+      selected = rows[Number(btn.dataset.index)] ?? null;
+      if (!selected) return;
+      const summary = `${selected.servicioNombre} — ${selected.fecha} ${toHHMM(selected.fechaInicio)}`;
+      if (btn.dataset.action === "reschedule") {
+        document.getElementById("reschedule-summary")!.textContent = summary;
+        hide(document.getElementById("reschedule-error")!);
+        (document.getElementById("reschedule-date") as HTMLInputElement).value = selected.fecha || "";
+        (document.getElementById("reschedule-time") as HTMLInputElement).value = toHHMM(selected.fechaInicio);
+        openModal("reschedule-modal");
+      } else {
+        document.getElementById("cancel-summary")!.textContent = `Cancel "${summary}"?`;
+        hide(document.getElementById("cancel-error")!);
+        openModal("cancel-modal");
+      }
+    });
+
+    // ----- HU-17: reschedule -----
+    const dateInput = document.getElementById("reschedule-date") as HTMLInputElement;
+    dateInput.min = todayISO();
+    document.getElementById("reschedule-form")!.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById("reschedule-error")!;
+      hide(errBox);
+      const fecha = dateInput.value;
+      const hora = (document.getElementById("reschedule-time") as HTMLInputElement).value;
+      if (!selected?.id) return;
+      if (!fecha || !hora) {
+        show(errBox, "Choose the new date and time.");
+        return;
+      }
+      const submit = document.getElementById("reschedule-submit") as HTMLButtonElement;
+      submit.disabled = true;
+      try {
+        await rescheduleReservation(selected.id, { fecha, fechaInicio: hora }, token!);
+        closeModal("reschedule-modal");
+        show(flashOk, `Reservation moved to ${fecha} ${hora}. Both parties were notified.`);
+        await load(currentPage);
+      } catch (err) {
+        // 409 = slot busy / blocked / past / state not reschedulable. Show it as-is.
+        show(errBox, apiErrorMessageWithTrace(err, "Could not reschedule the reservation."));
+      } finally {
+        submit.disabled = false;
+      }
+    });
+
+    // ----- HU-19: cancel -----
+    document.getElementById("cancel-confirm")!.addEventListener("click", async () => {
+      const errBox = document.getElementById("cancel-error")!;
+      hide(errBox);
+      if (!selected?.id) return;
+      const btn = document.getElementById("cancel-confirm") as HTMLButtonElement;
+      btn.disabled = true;
+      try {
+        await cancelReservation(selected.id, token!);
+        closeModal("cancel-modal");
+        show(flashOk, "Reservation cancelled.");
+        await load(currentPage);
+      } catch (err) {
+        show(errBox, apiErrorMessageWithTrace(err, "Could not cancel the reservation."));
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    prevBtn.addEventListener("click", () => load(currentPage - 1));
+    nextBtn.addEventListener("click", () => load(currentPage + 1));
+
+    if (!isLoggedIn()) {
+      authGuard.classList.remove("hidden");
+    } else {
+      pageContent.classList.remove("hidden");
+      if (provider) {
+        document.getElementById("page-subtitle")!.textContent =
+          "Bookings made on your services, newest first.";
+        document.getElementById("contact-header")!.textContent = "Client";
+      } else {
+        document.getElementById("contact-header")!.textContent = "Provider";
+      }
+      load(0);
+    }
+  </script>
+</Layout>

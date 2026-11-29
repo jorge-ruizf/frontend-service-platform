@@ -13,7 +13,9 @@ Vue runtime: interactivity lives in `<script>` blocks inside each `.astro` page.
 │   dashboard/onboarding   HU-02 provider gate                 │
 │   dashboard/perfil       HU-05 profile, HU-06 deactivation   │
 │   dashboard/servicios    HU-07 categories, HU-10 edit        │
-│   dashboard/agenda       HU-12 schedule, HU-13 blocks, HU-14 │
+│   dashboard/agenda       HU-12 schedule, HU-13 blocks, HU-18 │
+│   dashboard/reservas     HU-16 list, HU-17 reschedule, HU-19 │
+│   dashboard/notificaciones  HU-15/HU-17 notices              │
 └───────────────┬──────────────────────────────────────────────┘
                 │ imports
 ┌───────────────▼──────────────────────────────────────────────┐
@@ -25,7 +27,9 @@ Vue runtime: interactivity lives in `<script>` blocks inside each `.astro` page.
 │   categories.ts          GET/POST /api/categories             │
 │   schedules.ts           GET/POST /api/schedules/service/{id} │
 │   blocks.ts              /api/blocks/provider + /api/blocks/{id}│
-│   reservations.ts        POST /api/reservations + provider GET│
+│   reservations.ts        create, mine, cancel, reschedule, status│
+│   notifications.ts       GET /api/notifications               │
+│   resources.ts           /api/resources (HU-20)               │
 │   availability.ts        GET /api/availability + offline math │
 │   storage.ts             typed localStorage + session helpers │
 │   types/api.ts           hand-maintained OpenAPI mirrors      │
@@ -46,7 +50,8 @@ apiFetch<T>(path, { method, body, token }) → Promise<T>
 - Adds `Content-Type: application/json` and `Authorization: Bearer <jwt>`.
 - Network failure → `ApiError(message, 0)`. This is the **only** status that
   authorises an offline fallback.
-- Non-2xx → parses `{ error, fields }` into `ApiError(status, fields)`.
+- Non-2xx → parses `{ error, fields, errorCode, traceId }` into `ApiError`.
+- 60 s timeout (Render free tier wakes up slowly) → `ApiError(…, 0)`.
 - `204` → `undefined`.
 - `apiErrorMessage(err, fallback)` prefers the first validation field message,
   then `err.message`, then the fallback. Use it in every `catch` that renders
@@ -106,21 +111,45 @@ GET /api/availability?serviceId={id}&fecha=YYYY-MM-DD   (auth: any role)
 - The booking panel uses a monotonic `slotRequestId` so a slow response for a
   previous date/service cannot overwrite the current grid.
 
-### Reservations (HU-10 / HU-14)
+### Reservations (HU-10 / HU-14 / HU-15..HU-19)
 
 ```
-POST /api/reservations        { idServicio, fecha:"YYYY-MM-DD", fechaInicio:"HH:mm" }
-GET  /api/reservations/provider?page=&size=   (ROLE_PROVEEDOR)
+POST  /api/reservations              { idServicio, fecha:"YYYY-MM-DD", fechaInicio:"HH:mm" }   (CLIENTE) → 201, estado ACTIVA
+GET   /api/reservations/mine?page=&size=      (CLIENTE or PROVEEDOR) → { mensaje, content[], ... }
+GET   /api/reservations/provider?page=&size=  (PROVEEDOR)
+PATCH /api/reservations/{id}/cancel           (CLIENTE >= 24 h before / PROVEEDOR before start)
+PATCH /api/reservations/{id}/reschedule       { fecha, fechaInicio }  (CLIENTE or PROVEEDOR, ACTIVA|CONFIRMADA)
+PATCH /api/reservations/{id}/status           { estado: CONFIRMADA|EN_PROCESO|COMPLETADA|NO_ASISTIO }  (PROVEEDOR)
 ```
 
-- `fecha` is **required** by the live contract; omitting it is `400`.
-- The provider response includes both `fecha` (date) and `fechaInicio` (time).
-- There is no duration field. `ReservaMapper` persists
-  `duracionAcordada = servicio.getDuracion()`, which matches the slot range the
-  backend emitted, so the selected chip and the stored reservation agree. No
-  duration warning is needed and none is rendered.
-- There is no cancel/delete/status endpoint → bookings are permanent and the
-  provider table renders `estado` read-only.
+- States: `ACTIVA, CONFIRMADA, EN_PROCESO, COMPLETADA, CANCELADA, NO_ASISTIO`.
+- HU-18 transitions: `ACTIVA → CONFIRMADA|EN_PROCESO|COMPLETADA|NO_ASISTIO`,
+  `CONFIRMADA → EN_PROCESO|COMPLETADA|NO_ASISTIO`, `EN_PROCESO → COMPLETADA`.
+  Final states cannot change; cancellation only through `/cancel`.
+- Typical answers: `409` (slot busy/blocked/past, state not allowed, outside the cancellation
+  window), `403` (not your reservation), `404` (does not exist), `400` (invalid state/format).
+- `fecha` is required on create; the response carries `fecha` + `fechaInicio` (Bogotá time),
+  `valorAcordado` and `duracionAcordada`, which are kept when rescheduling.
+- `/mine` rows have `pendiente` and `contacto` (the other party), but no `idServicio`.
+
+### Notifications (HU-15 / HU-17)
+
+```
+GET /api/notifications?page=&size=   (any authenticated role, newest first, size <= 50)
+→ { content: [{ id, tipo, mensaje, fecha, leida }], ... }
+```
+
+- `tipo`: `NUEVA_RESERVA`, `RESERVA_CONFIRMADA`, `RESERVA_REPROGRAMADA`.
+- No mark-as-read endpoint → `leida` stays `false`.
+
+### Resources and capacity (HU-20 / HU-21)
+
+```
+GET   /api/resources/mine              (PROVEEDOR) active + inactive
+POST  /api/resources                   { nombre }   → 201; duplicate → 409
+PATCH /api/resources/{id}/inactivate   → 409 if future bookings use it
+PATCH /api/services/{id}/aforo         { aforo }    (PROVEEDOR owner)
+```
 
 ### Schedules (HU-12)
 

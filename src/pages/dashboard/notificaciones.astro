@@ -1,0 +1,126 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import Navbar from "../../components/Navbar.astro";
+---
+
+<Layout title="Notifications">
+  <Navbar />
+  <main class="pt-28 px-6 pb-16 max-w-2xl mx-auto">
+
+    <div id="auth-guard" class="hidden text-center py-20">
+      <p class="text-white/50 text-lg mb-4">You must be signed in to see your notifications.</p>
+      <a href="/login" class="px-6 py-2 bg-white text-black font-medium rounded-full transition-all hover:bg-white/90">Sign In</a>
+    </div>
+
+    <div id="page-content" class="hidden">
+      <div class="mb-8">
+        <h1 class="text-3xl font-bold mb-2">Notifications</h1>
+        <p class="text-white/50">Booking events, newest first.</p>
+      </div>
+
+      <div id="error-box" class="hidden mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm"></div>
+      <div id="loading" class="text-center py-16 text-white/50">Loading notifications...</div>
+      <div id="empty-state" class="hidden text-center py-16 text-white/40 text-lg">You have no notifications yet.</div>
+
+      <ul id="notification-list" class="space-y-3"></ul>
+
+      <div id="pagination" class="hidden flex justify-center items-center gap-4 mt-8">
+        <button id="prev-page" class="px-4 py-2 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all disabled:opacity-30 disabled:cursor-not-allowed">Previous</button>
+        <span id="page-info" class="text-white/50 text-sm"></span>
+        <button id="next-page" class="px-4 py-2 rounded-full bg-white/10 text-white/80 hover:bg-white/20 transition-all disabled:opacity-30 disabled:cursor-not-allowed">Next</button>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    import { getMyNotifications } from "../../services/notifications";
+    import { currentToken, isLoggedIn } from "../../services/storage";
+    import { apiErrorMessageWithTrace, ApiError } from "../../services/api";
+    import { escapeHtml } from "../../utils/reservationStates";
+    import type { NotificacionResponse } from "../../services/types/api";
+
+    const authGuard = document.getElementById("auth-guard")!;
+    const pageContent = document.getElementById("page-content")!;
+    const loading = document.getElementById("loading")!;
+    const emptyState = document.getElementById("empty-state")!;
+    const list = document.getElementById("notification-list")!;
+    const errorBox = document.getElementById("error-box")!;
+    const pagination = document.getElementById("pagination")!;
+    const prevBtn = document.getElementById("prev-page") as HTMLButtonElement;
+    const nextBtn = document.getElementById("next-page") as HTMLButtonElement;
+    const pageInfo = document.getElementById("page-info")!;
+    let currentPage = 0;
+
+    const TIPO_LABEL: Record<string, { text: string; cls: string }> = {
+      NUEVA_RESERVA: { text: "New booking", cls: "bg-violet-500/20 text-violet-300 border-violet-500/30" },
+      RESERVA_CONFIRMADA: { text: "Booking confirmed", cls: "bg-emerald-500/20 text-emerald-300 border-emerald-500/30" },
+      RESERVA_REPROGRAMADA: { text: "Booking rescheduled", cls: "bg-amber-500/20 text-amber-300 border-amber-500/30" },
+    };
+
+    function formatDate(iso?: string): string {
+      if (!iso) return "";
+      const d = new Date(iso);
+      return Number.isNaN(d.getTime())
+        ? iso
+        : d.toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" });
+    }
+
+    function renderItem(n: NotificacionResponse): string {
+      const tipo = TIPO_LABEL[n.tipo ?? ""] ?? {
+        text: n.tipo ?? "Notice",
+        cls: "bg-white/10 text-white/70 border-white/20",
+      };
+      return `
+        <li class="p-4 rounded-xl bg-white/5 border border-white/10" data-tipo="${escapeHtml(n.tipo)}">
+          <div class="flex items-center justify-between gap-3 mb-1">
+            <span class="text-xs px-2 py-0.5 rounded-full border ${tipo.cls}">${escapeHtml(tipo.text)}</span>
+            <span class="text-xs text-white/40">${escapeHtml(formatDate(n.fecha))}</span>
+          </div>
+          <p class="text-white/80 text-sm">${escapeHtml(n.mensaje)}</p>
+        </li>`;
+    }
+
+    async function load(page = 0) {
+      errorBox.classList.add("hidden");
+      loading.classList.remove("hidden");
+      emptyState.classList.add("hidden");
+      pagination.classList.add("hidden");
+      list.innerHTML = "";
+      try {
+        const data = await getMyNotifications(page, 10, currentToken()!);
+        loading.classList.add("hidden");
+        if (data.content.length === 0) {
+          emptyState.classList.remove("hidden");
+          return;
+        }
+        list.innerHTML = data.content.map(renderItem).join("");
+        currentPage = data.number;
+        if (data.totalPages > 1) {
+          pagination.classList.remove("hidden");
+          pageInfo.textContent = `Page ${currentPage + 1} of ${data.totalPages}`;
+          prevBtn.disabled = currentPage === 0;
+          nextBtn.disabled = currentPage >= data.totalPages - 1;
+        }
+      } catch (err) {
+        loading.classList.add("hidden");
+        if (err instanceof ApiError && err.status === 401) {
+          authGuard.classList.remove("hidden");
+          pageContent.classList.add("hidden");
+          return;
+        }
+        errorBox.textContent = apiErrorMessageWithTrace(err, "Could not load notifications.");
+        errorBox.classList.remove("hidden");
+      }
+    }
+
+    prevBtn.addEventListener("click", () => load(currentPage - 1));
+    nextBtn.addEventListener("click", () => load(currentPage + 1));
+
+    if (!isLoggedIn()) {
+      authGuard.classList.remove("hidden");
+    } else {
+      pageContent.classList.remove("hidden");
+      load(0);
+    }
+  </script>
+</Layout>
