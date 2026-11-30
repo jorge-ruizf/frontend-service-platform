@@ -23,7 +23,7 @@ pnpm-debug.log*
 # jetbrains setting folder
 .idea/
 .vercel
-.env
+.env*
 
 
 # ...but keep the committed test-env template.
